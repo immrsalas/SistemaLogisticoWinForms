@@ -16,6 +16,7 @@ namespace SistemaLogisticoWinForms
         private readonly IRecepcionService _recepcionService;
         private readonly RecepcionService _recepcionConcrete;
         private readonly IDespachoService _despachoService;
+        private readonly IIndexacionService _indexacionService;
 
         private TabControl _tabControlPrincipal = null!;
 
@@ -54,6 +55,23 @@ namespace SistemaLogisticoWinForms
         private DataGridView _dgvPilaAuditoria = null!;
         private TextBox _txtBitacoraDespacho = null!;
 
+        // Controles de la pestaña 3: Catálogo e Índice
+        private TextBox _txtCatalogoGuia = null!;
+        private TextBox _txtCatalogoCliente = null!;
+        private TextBox _txtCatalogoDescripcion = null!;
+        private NumericUpDown _numCatalogoPeso = null!;
+        private ComboBox _cmbCatalogoPrioridad = null!;
+        private NumericUpDown _numTamanoLote = null!;
+        private TextBox _txtBuscarGuia = null!;
+        private Label _lblResultadoBusqueda = null!;
+        private Label _lblComparativaHash = null!;
+        private Label _lblComparativaSecuencial = null!;
+        private Label _lblAceleracion = null!;
+        private Label _lblMetricasTablaHash = null!;
+        private DataGridView _dgvCatalogo = null!;
+        private TextBox _txtBitacoraCatalogo = null!;
+        private int _contadorCatalogo = 1;
+
         /// <summary>
         /// Inicializa una nueva instancia de <see cref="Form1"/>.
         /// </summary>
@@ -64,13 +82,16 @@ namespace SistemaLogisticoWinForms
             _recepcionConcrete = new RecepcionService(capacidadBuffer: 5, capacidadInicialAlmacen: 4);
             _recepcionService = _recepcionConcrete;
             _despachoService = new ServicioDespacho();
+            _indexacionService = new ServicioIndexacionBusqueda();
 
             InicializarInterfazBase();
             AutocompletarCamposDemo();
             ActualizarVistaRecepcion();
             ActualizarVistaDespacho();
+            ActualizarVistaCatalogo();
             RegistrarEvento("Sistema inicializado. BufferEstático(Cap=5) y ArregloDinámico(CapInicial=4) listos.");
             RegistrarEventoDespacho("Módulo de Despacho y Auditoría listo. Flota base: 3 vehículos cargados.");
+            RegistrarEventoCatalogo("TablaHashPaquetes(Cubetas=17, Umbral=0.75) y Catálogo Secuencial listos.");
         }
 
         private void InicializarInterfazBase()
@@ -116,18 +137,20 @@ namespace SistemaLogisticoWinForms
 
             TabPage tabRecepcion = new("1. Recepción y TDAs") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabDespacho = new("2. Despacho y Auditoría") { BackColor = EstilosUI.ColorFondoPrincipal };
-            TabPage tabCatalogo = CrearPestanaEnConstruccion("3. Catálogo e Índice", "Módulo de Árbol Binario de Búsqueda / AVL y Tabla Hash propia — Próxima fase.");
+            TabPage tabCatalogo = new("3. Catálogo e Índice") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabRed = CrearPestanaEnConstruccion("4. Red Logística y Ruteo", "Módulo de Grafo Dirigido Ponderado, BFS/DFS y Dijkstra — Próxima fase.");
             TabPage tabBenchmarks = CrearPestanaEnConstruccion("5. Ordenamiento y Benchmarks", "Módulo de QuickSort, MergeSort, HeapSort y métricas de rendimiento — Próxima fase.");
             TabPage tabPruebas = CrearPestanaEnConstruccion("6. Pruebas y Casos Borde", "Módulo de validación de casos límite y estrés de TDAs — Próxima fase.");
 
             ConstruirPestanaRecepcion(tabRecepcion);
             ConstruirPestanaDespacho(tabDespacho);
+            ConstruirPestanaCatalogo(tabCatalogo);
 
             _tabControlPrincipal.SelectedIndexChanged += (_, _) =>
             {
                 ActualizarVistaRecepcion();
                 ActualizarVistaDespacho();
+                ActualizarVistaCatalogo();
             };
 
             _tabControlPrincipal.TabPages.Add(tabRecepcion);
@@ -1250,6 +1273,516 @@ namespace SistemaLogisticoWinForms
         {
             string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
             _txtBitacoraDespacho.AppendText(linea);
+        }
+
+        #endregion
+
+        #region Pestaña 3: Catálogo e Índice
+
+        private void ConstruirPestanaCatalogo(TabPage tab)
+        {
+            tab.Padding = new Padding(12);
+
+            TableLayoutPanel layoutPrincipal = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Panel panelIzquierdo = ConstruirPanelControlCatalogo();
+            Panel panelDerecho = ConstruirPanelVisualizacionCatalogo();
+
+            layoutPrincipal.Controls.Add(panelIzquierdo, 0, 0);
+            layoutPrincipal.Controls.Add(panelDerecho, 1, 0);
+            tab.Controls.Add(layoutPrincipal);
+        }
+
+        private Panel ConstruirPanelControlCatalogo()
+        {
+            Panel contenedor = new()
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 0, 10, 0)
+            };
+
+            TableLayoutPanel pilaVertical = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4
+            };
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 235F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 110F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 235F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            // 1. Registro e Indexación Individual + Importación
+            GroupBox grpRegistro = new()
+            {
+                Text = "Registro / Importación al Índice (TablaHashPaquetes)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            TableLayoutPanel tblForm = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 5
+            };
+            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int r = 0; r < 5; r++)
+            {
+                tblForm.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            }
+
+            _txtCatalogoGuia = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "GUIA-IDX-0001", Margin = new Padding(6, 2, 2, 2) };
+            _txtCatalogoCliente = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Cliente Índice 1", Margin = new Padding(6, 2, 2, 2) };
+            _txtCatalogoDescripcion = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Paquete Estándar", Margin = new Padding(6, 2, 2, 2) };
+            _numCatalogoPeso = new NumericUpDown
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                DecimalPlaces = 2,
+                Minimum = 0.10M,
+                Maximum = 5000M,
+                Value = 3.50M,
+                Margin = new Padding(6, 2, 2, 2)
+            };
+            _cmbCatalogoPrioridad = new ComboBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(6, 2, 2, 2)
+            };
+            _cmbCatalogoPrioridad.Items.Add(TipoPrioridad.Estandar);
+            _cmbCatalogoPrioridad.Items.Add(TipoPrioridad.Express);
+            _cmbCatalogoPrioridad.SelectedIndex = 0;
+
+            AgregarFilaFormulario(tblForm, 0, "Núm. Guía:", _txtCatalogoGuia);
+            AgregarFilaFormulario(tblForm, 1, "Cliente:", _txtCatalogoCliente);
+            AgregarFilaFormulario(tblForm, 2, "Descripción:", _txtCatalogoDescripcion);
+            AgregarFilaFormulario(tblForm, 3, "Peso (kg):", _numCatalogoPeso);
+            AgregarFilaFormulario(tblForm, 4, "Prioridad:", _cmbCatalogoPrioridad);
+
+            TableLayoutPanel tblBotonesIdx = new()
+            {
+                Dock = DockStyle.Bottom,
+                Height = 42,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+            tblBotonesIdx.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            tblBotonesIdx.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+
+            Button btnIndexarNuevo = new() { Text = "Indexar Guía Nueva", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
+            EstilosUI.EstilizarBoton(btnIndexarNuevo, EstilosUI.ColorPrimario);
+            btnIndexarNuevo.Click += BtnIndexarNuevo_Click;
+
+            Button btnImportarAlmacen = new() { Text = "Importar Arreglo", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
+            EstilosUI.EstilizarBoton(btnImportarAlmacen, EstilosUI.ColorSecundario);
+            btnImportarAlmacen.Click += BtnImportarCatalogo_Click;
+
+            tblBotonesIdx.Controls.Add(btnIndexarNuevo, 0, 0);
+            tblBotonesIdx.Controls.Add(btnImportarAlmacen, 1, 0);
+            grpRegistro.Controls.Add(tblForm);
+            grpRegistro.Controls.Add(tblBotonesIdx);
+
+            // 2. Generación de Lote y Limpieza
+            GroupBox grpLote = new()
+            {
+                Text = "Lote de Prueba Masivo (Contraste O(1) vs O(n))",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            TableLayoutPanel tblLote = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 3,
+                RowCount = 2
+            };
+            tblLote.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblLote.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100F));
+            tblLote.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tblLote.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            tblLote.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            _numTamanoLote = new NumericUpDown
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                Minimum = 10,
+                Maximum = 20000,
+                Increment = 100,
+                Value = 1000,
+                Margin = new Padding(6, 4, 6, 4)
+            };
+
+            Button btnGenerarLote = new() { Text = "Generar Lote de Prueba", Dock = DockStyle.Fill, Margin = new Padding(2) };
+            EstilosUI.EstilizarBoton(btnGenerarLote, EstilosUI.ColorPrimario);
+            btnGenerarLote.Click += BtnGenerarLote_Click;
+
+            Button btnLimpiarIndice = new() { Text = "Limpiar Índice Completo", Dock = DockStyle.Fill, Margin = new Padding(2) };
+            EstilosUI.EstilizarBoton(btnLimpiarIndice, EstilosUI.ColorPeligro);
+            btnLimpiarIndice.Click += BtnLimpiarIndice_Click;
+
+            tblLote.Controls.Add(new Label { Text = "Cantidad:", AutoSize = true, Font = EstilosUI.FuenteNormal, Anchor = AnchorStyles.Left }, 0, 0);
+            tblLote.Controls.Add(_numTamanoLote, 1, 0);
+            tblLote.Controls.Add(btnGenerarLote, 2, 0);
+            tblLote.Controls.Add(btnLimpiarIndice, 0, 1);
+            tblLote.SetColumnSpan(btnLimpiarIndice, 3);
+            grpLote.Controls.Add(tblLote);
+
+            // 3. Búsqueda por Número de Guía y Comparativa
+            GroupBox grpBuscar = new()
+            {
+                Text = "Búsqueda por Número de Guía (Hash vs. Secuencial)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            TableLayoutPanel tblBuscar = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 6
+            };
+            tblBuscar.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            tblBuscar.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            tblBuscar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tblBuscar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tblBuscar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tblBuscar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            _txtBuscarGuia = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                PlaceholderText = "Ej. GUIA-LOT-00950 o GUIA-0001",
+                Margin = new Padding(2, 3, 2, 3)
+            };
+
+            TableLayoutPanel tblAccionesBuscar = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            tblAccionesBuscar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            tblAccionesBuscar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
+
+            Button btnBuscarGuia = new() { Text = "Buscar y Comparar", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
+            EstilosUI.EstilizarBoton(btnBuscarGuia, EstilosUI.ColorSecundario);
+            btnBuscarGuia.Click += BtnBuscarGuia_Click;
+
+            Button btnEliminarGuia = new() { Text = "Eliminar Guía", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
+            EstilosUI.EstilizarBoton(btnEliminarGuia, EstilosUI.ColorAdvertencia);
+            btnEliminarGuia.Click += BtnEliminarGuia_Click;
+
+            tblAccionesBuscar.Controls.Add(btnBuscarGuia, 0, 0);
+            tblAccionesBuscar.Controls.Add(btnEliminarGuia, 1, 0);
+
+            _lblResultadoBusqueda = new Label { AutoSize = true, MaximumSize = new Size(430, 0), Font = EstilosUI.FuenteSubtitulo, ForeColor = EstilosUI.ColorTextoSecundario, Text = "Resultado: Sin búsqueda ejecutada.", Margin = new Padding(2, 4, 2, 2) };
+            _lblComparativaHash = new Label { AutoSize = true, MaximumSize = new Size(430, 0), Font = EstilosUI.FuenteNormal, ForeColor = EstilosUI.ColorPrimario, Text = "TablaHash O(1): —", Margin = new Padding(2, 2, 2, 2) };
+            _lblComparativaSecuencial = new Label { AutoSize = true, MaximumSize = new Size(430, 0), Font = EstilosUI.FuenteNormal, ForeColor = EstilosUI.ColorAdvertencia, Text = "Secuencial O(n): —", Margin = new Padding(2, 2, 2, 2) };
+            _lblAceleracion = new Label { AutoSize = true, MaximumSize = new Size(430, 0), Font = EstilosUI.FuenteSubtitulo, ForeColor = EstilosUI.ColorSecundario, Text = "Aceleración: —", Margin = new Padding(2, 2, 2, 2) };
+
+            tblBuscar.Controls.Add(_txtBuscarGuia, 0, 0);
+            tblBuscar.Controls.Add(tblAccionesBuscar, 0, 1);
+            tblBuscar.Controls.Add(_lblResultadoBusqueda, 0, 2);
+            tblBuscar.Controls.Add(_lblComparativaHash, 0, 3);
+            tblBuscar.Controls.Add(_lblComparativaSecuencial, 0, 4);
+            tblBuscar.Controls.Add(_lblAceleracion, 0, 5);
+            grpBuscar.Controls.Add(tblBuscar);
+
+            // 4. Bitácora
+            GroupBox grpBitacora = new()
+            {
+                Text = "Bitácora de Indexación y Búsquedas",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            _txtBitacoraCatalogo = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = EstilosUI.FuenteMonoespaciada,
+                BackColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.FromArgb(226, 232, 240)
+            };
+            grpBitacora.Controls.Add(_txtBitacoraCatalogo);
+
+            pilaVertical.Controls.Add(grpRegistro, 0, 0);
+            pilaVertical.Controls.Add(grpLote, 0, 1);
+            pilaVertical.Controls.Add(grpBuscar, 0, 2);
+            pilaVertical.Controls.Add(grpBitacora, 0, 3);
+            contenedor.Controls.Add(pilaVertical);
+
+            return contenedor;
+        }
+
+        private Panel ConstruirPanelVisualizacionCatalogo()
+        {
+            Panel contenedor = new() { Dock = DockStyle.Fill };
+
+            GroupBox grpCatalogo = new()
+            {
+                Text = "TDA 5: TablaHashPaquetes (FNV-1a + Encadenamiento + Rehash Automático)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layoutTabla = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            layoutTabla.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutTabla.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _lblMetricasTablaHash = new Label
+            {
+                AutoSize = true,
+                Font = EstilosUI.FuenteNormal,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                Margin = new Padding(0, 2, 0, 8)
+            };
+
+            _dgvCatalogo = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvCatalogo);
+            _dgvCatalogo.Columns.Add("Guia", "Núm. Guía");
+            _dgvCatalogo.Columns.Add("IdPedido", "ID Pedido");
+            _dgvCatalogo.Columns.Add("Cliente", "Cliente");
+            _dgvCatalogo.Columns.Add("Descripcion", "Descripción");
+            _dgvCatalogo.Columns.Add("Peso", "Peso (kg)");
+            _dgvCatalogo.Columns.Add("Prioridad", "Prioridad");
+            _dgvCatalogo.Columns.Add("Estado", "Estado");
+            _dgvCatalogo.Columns["Peso"]!.FillWeight = 55;
+            _dgvCatalogo.Columns["Prioridad"]!.FillWeight = 65;
+            _dgvCatalogo.Columns["Estado"]!.FillWeight = 65;
+            _dgvCatalogo.CellClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0)
+                    _txtBuscarGuia.Text = _dgvCatalogo.Rows[e.RowIndex].Cells["Guia"].Value?.ToString() ?? string.Empty;
+            };
+
+            layoutTabla.Controls.Add(_lblMetricasTablaHash, 0, 0);
+            layoutTabla.Controls.Add(_dgvCatalogo, 0, 1);
+            grpCatalogo.Controls.Add(layoutTabla);
+            contenedor.Controls.Add(grpCatalogo);
+
+            return contenedor;
+        }
+
+        private void BtnIndexarNuevo_Click(object? sender, EventArgs e)
+        {
+            try
+            {
+                int seq = _contadorCatalogo++;
+                Cliente cliente = new(
+                    $"CLI-IDX-{seq:D4}",
+                    _txtCatalogoCliente.Text,
+                    "Dirección Catálogo",
+                    "555-9000",
+                    "44100");
+
+                TipoPrioridad prioridad = _cmbCatalogoPrioridad.SelectedItem is TipoPrioridad p
+                    ? p
+                    : TipoPrioridad.Estandar;
+
+                Paquete paquete = new(
+                    _txtCatalogoGuia.Text,
+                    _txtCatalogoDescripcion.Text,
+                    (double)_numCatalogoPeso.Value,
+                    "44100",
+                    prioridad);
+
+                Pedido pedido = new(
+                    $"PED-IDX-{seq:D4}",
+                    cliente,
+                    paquete,
+                    "ALM-CENTRAL",
+                    $"DOM-IDX-{seq:D4}");
+
+                _indexacionService.RegistrarYIndexar(pedido);
+                RegistrarEventoCatalogo($"[INDEXADO] {paquete.NumeroGuia} ({pedido.IdPedido}) insertado en TablaHash.");
+
+                _txtCatalogoGuia.Text = $"GUIA-IDX-{_contadorCatalogo:D4}";
+                _txtCatalogoCliente.Text = $"Cliente Índice {_contadorCatalogo}";
+                _txtBuscarGuia.Text = paquete.NumeroGuia;
+
+                ActualizarVistaCatalogo();
+            }
+            catch (Exception ex) when (ex is ArgumentException or ArgumentOutOfRangeException or InvalidOperationException)
+            {
+                RegistrarEventoCatalogo($"[ERROR INDEXACIÓN] {ex.Message}");
+                MessageBox.Show(ex.Message, "No se pudo indexar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnImportarCatalogo_Click(object? sender, EventArgs e)
+        {
+            int importados = _indexacionService.ImportarDesdeAlmacen(_recepcionService.AlmacenDinamico);
+            RegistrarEventoCatalogo(importados == 0
+                ? "[IMPORTACIÓN] No hay guías nuevas en el Almacén Dinámico para indexar."
+                : $"[IMPORTACIÓN] Se indexaron {importados} pedido(s) desde el Almacén Dinámico.");
+            ActualizarVistaCatalogo();
+        }
+
+        private void BtnGenerarLote_Click(object? sender, EventArgs e)
+        {
+            int cantidad = (int)_numTamanoLote.Value;
+            int generados = _indexacionService.GenerarLotePrueba(cantidad);
+            RegistrarEventoCatalogo(
+                $"[LOTE] Se generaron e indexaron {generados} guías. " +
+                $"Cubetas: {_indexacionService.TablaHash.CapacidadCubetas}, " +
+                $"Factor de carga: {_indexacionService.TablaHash.FactorDeCarga:F2}.");
+
+            if (_indexacionService.CatalogoSecuencial.Cantidad > 0)
+            {
+                // Sugerir la última guía generada para demostrar el peor caso de búsqueda secuencial
+                Pedido ultimo = _indexacionService.CatalogoSecuencial[_indexacionService.CatalogoSecuencial.Cantidad - 1];
+                _txtBuscarGuia.Text = ultimo.Paquete.NumeroGuia;
+            }
+
+            ActualizarVistaCatalogo();
+        }
+
+        private void BtnBuscarGuia_Click(object? sender, EventArgs e)
+        {
+            try
+            {
+                ResultadoBusquedaComparativa res = _indexacionService.CompararBusquedas(_txtBuscarGuia.Text);
+
+                if (res.Encontrado && res.PedidoEncontrado is not null)
+                {
+                    _lblResultadoBusqueda.Text =
+                        $"ENCONTRADO: {res.PedidoEncontrado.Paquete.NumeroGuia} | " +
+                        $"{res.PedidoEncontrado.Cliente.Nombre} ({res.PedidoEncontrado.Paquete.PesoKg:F2} kg, {res.PedidoEncontrado.Paquete.Estado})";
+                    _lblResultadoBusqueda.ForeColor = EstilosUI.ColorSecundario;
+                }
+                else
+                {
+                    _lblResultadoBusqueda.Text = $"NO ENCONTRADO: La guía '{res.NumeroGuiaBuscada}' no existe en el índice.";
+                    _lblResultadoBusqueda.ForeColor = EstilosUI.ColorPeligro;
+                }
+
+                _lblComparativaHash.Text =
+                    $"TablaHash O(1): {res.TiempoHashMicrosegundos:F2} µs ({res.TiempoHashMilisegundos:F4} ms) | {res.ComparacionesHash} comparación(es)";
+                _lblComparativaSecuencial.Text =
+                    $"Secuencial O(n): {res.TiempoSecuencialMicrosegundos:F2} µs ({res.TiempoSecuencialMilisegundos:F4} ms) | {res.ComparacionesSecuencial} comparación(es)";
+                _lblAceleracion.Text =
+                    $"Aceleración Hash: {res.FactorAceleracion:F1}x más rápida";
+
+                RegistrarEventoCatalogo(
+                    $"[BÚSQUEDA {res.NumeroGuiaBuscada}] {(res.Encontrado ? "OK" : "NO ENCONTRADO")} | " +
+                    $"Hash={res.TiempoHashMicrosegundos:F2}µs ({res.ComparacionesHash} comp) vs " +
+                    $"Secuencial={res.TiempoSecuencialMicrosegundos:F2}µs ({res.ComparacionesSecuencial} comp).");
+            }
+            catch (ArgumentException ex)
+            {
+                RegistrarEventoCatalogo($"[VALIDACIÓN] {ex.Message}");
+                MessageBox.Show(ex.Message, "Guía inválida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnEliminarGuia_Click(object? sender, EventArgs e)
+        {
+            try
+            {
+                bool eliminado = _indexacionService.EliminarGuia(_txtBuscarGuia.Text);
+                if (eliminado)
+                {
+                    RegistrarEventoCatalogo($"[ELIMINADO] Guía '{_txtBuscarGuia.Text.Trim().ToUpperInvariant()}' eliminada del índice.");
+                    ActualizarVistaCatalogo();
+                }
+                else
+                {
+                    RegistrarEventoCatalogo($"[NO ENCONTRADO] No se encontró la guía '{_txtBuscarGuia.Text}' para eliminar.");
+                    MessageBox.Show("La guía especificada no existe en el catálogo.", "Guía no encontrada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                RegistrarEventoCatalogo($"[VALIDACIÓN] {ex.Message}");
+            }
+        }
+
+        private void BtnLimpiarIndice_Click(object? sender, EventArgs e)
+        {
+            _indexacionService.LimpiarIndice();
+            _lblResultadoBusqueda.Text = "Resultado: Índice limpiado.";
+            _lblResultadoBusqueda.ForeColor = EstilosUI.ColorTextoSecundario;
+            _lblComparativaHash.Text = "TablaHash O(1): —";
+            _lblComparativaSecuencial.Text = "Secuencial O(n): —";
+            _lblAceleracion.Text = "Aceleración: —";
+            RegistrarEventoCatalogo("[LIMPIEZA] TablaHashPaquetes y Catálogo Secuencial vaciados.");
+            ActualizarVistaCatalogo();
+        }
+
+        private void ActualizarVistaCatalogo()
+        {
+            var hash = _indexacionService.TablaHash;
+            int total = hash.Cantidad;
+
+            _lblMetricasTablaHash.Text =
+                $"Elementos Indexados: {total} | Cubetas: {hash.CapacidadCubetas} | " +
+                $"Factor de Carga: {hash.FactorDeCarga:F2} (Umbral: {hash.UmbralFactorCarga:F2}) | " +
+                $"Colisiones: {hash.ColisionesTotales} | Rehash: {hash.TotalRedimensionamientos}" +
+                (total > 500 ? "  (Mostrando últimos 500 registros en tabla)" : string.Empty);
+
+            _dgvCatalogo.SuspendLayout();
+            _dgvCatalogo.Rows.Clear();
+
+            var sec = _indexacionService.CatalogoSecuencial;
+            int inicio = Math.Max(0, sec.Cantidad - 500);
+            for (int i = sec.Cantidad - 1; i >= inicio; i--)
+            {
+                Pedido p = sec[i];
+                _dgvCatalogo.Rows.Add(
+                    p.Paquete.NumeroGuia,
+                    p.IdPedido,
+                    p.Cliente.Nombre,
+                    p.Paquete.Descripcion,
+                    p.Paquete.PesoKg.ToString("F2"),
+                    p.Paquete.Prioridad.ToString(),
+                    p.Paquete.Estado.ToString());
+            }
+
+            _dgvCatalogo.ResumeLayout();
+        }
+
+        private void RegistrarEventoCatalogo(string mensaje)
+        {
+            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
+            _txtBitacoraCatalogo.AppendText(linea);
         }
 
         #endregion
