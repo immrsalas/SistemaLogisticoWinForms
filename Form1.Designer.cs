@@ -32,11 +32,13 @@
             // 
             // Form1
             // 
-            AutoScaleDimensions = new SizeF(12F, 30F);
+            AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(958, 597);
+            ClientSize = new Size(1340, 820);
+            MinimumSize = new Size(1160, 740);
             Name = "Form1";
-            Text = "Form1";
+            StartPosition = FormStartPosition.CenterScreen;
+            Text = "Sistema de Gestión Logística y Ruteo Dinámico de Envíos";
             ResumeLayout(false);
         }
 
