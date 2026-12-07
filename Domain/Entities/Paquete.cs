@@ -115,6 +115,15 @@ namespace SistemaLogisticoWinForms.Domain.Entities
             Estado = nuevoEstado;
         }
 
+        /// <summary>
+        /// Restaura explícitamente un estado previo durante una operación de reversión (Undo) en auditoría.
+        /// </summary>
+        /// <param name="estadoAnterior">Estado previo a restaurar.</param>
+        internal void RevertirEstado(EstadoPedido estadoAnterior)
+        {
+            Estado = estadoAnterior;
+        }
+
         /// <inheritdoc />
         public override string ToString() => $"{NumeroGuia} | {Descripcion} ({PesoKg:F2} kg) [{Prioridad}] - {Estado}";
     }

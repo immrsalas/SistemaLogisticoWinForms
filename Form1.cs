@@ -15,6 +15,7 @@ namespace SistemaLogisticoWinForms
     {
         private readonly IRecepcionService _recepcionService;
         private readonly RecepcionService _recepcionConcrete;
+        private readonly IDespachoService _despachoService;
 
         private TabControl _tabControlPrincipal = null!;
 
@@ -42,6 +43,17 @@ namespace SistemaLogisticoWinForms
         private TextBox _txtBitacora = null!;
         private int _contadorDemo = 1;
 
+        // Controles de la pestaña 2: Despacho y Auditoría
+        private ComboBox _cmbVehiculoDespacho = null!;
+        private ComboBox _cmbEstadoManual = null!;
+        private TextBox _txtIdPedidoEstado = null!;
+        private Label _lblMetricasCola = null!;
+        private DataGridView _dgvColaPrioridad = null!;
+        private DataGridView _dgvFlota = null!;
+        private Label _lblMetricasPila = null!;
+        private DataGridView _dgvPilaAuditoria = null!;
+        private TextBox _txtBitacoraDespacho = null!;
+
         /// <summary>
         /// Inicializa una nueva instancia de <see cref="Form1"/>.
         /// </summary>
@@ -51,11 +63,14 @@ namespace SistemaLogisticoWinForms
 
             _recepcionConcrete = new RecepcionService(capacidadBuffer: 5, capacidadInicialAlmacen: 4);
             _recepcionService = _recepcionConcrete;
+            _despachoService = new ServicioDespacho();
 
             InicializarInterfazBase();
             AutocompletarCamposDemo();
             ActualizarVistaRecepcion();
+            ActualizarVistaDespacho();
             RegistrarEvento("Sistema inicializado. BufferEstático(Cap=5) y ArregloDinámico(CapInicial=4) listos.");
+            RegistrarEventoDespacho("Módulo de Despacho y Auditoría listo. Flota base: 3 vehículos cargados.");
         }
 
         private void InicializarInterfazBase()
@@ -100,13 +115,20 @@ namespace SistemaLogisticoWinForms
             };
 
             TabPage tabRecepcion = new("1. Recepción y TDAs") { BackColor = EstilosUI.ColorFondoPrincipal };
-            TabPage tabDespacho = CrearPestanaEnConstruccion("2. Despacho y Auditoría", "Módulo de Pila (Auditoría/Reversión) y Cola de Prioridad (Despacho Express/Estándar) — Próxima fase.");
+            TabPage tabDespacho = new("2. Despacho y Auditoría") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabCatalogo = CrearPestanaEnConstruccion("3. Catálogo e Índice", "Módulo de Árbol Binario de Búsqueda / AVL y Tabla Hash propia — Próxima fase.");
             TabPage tabRed = CrearPestanaEnConstruccion("4. Red Logística y Ruteo", "Módulo de Grafo Dirigido Ponderado, BFS/DFS y Dijkstra — Próxima fase.");
             TabPage tabBenchmarks = CrearPestanaEnConstruccion("5. Ordenamiento y Benchmarks", "Módulo de QuickSort, MergeSort, HeapSort y métricas de rendimiento — Próxima fase.");
             TabPage tabPruebas = CrearPestanaEnConstruccion("6. Pruebas y Casos Borde", "Módulo de validación de casos límite y estrés de TDAs — Próxima fase.");
 
             ConstruirPestanaRecepcion(tabRecepcion);
+            ConstruirPestanaDespacho(tabDespacho);
+
+            _tabControlPrincipal.SelectedIndexChanged += (_, _) =>
+            {
+                ActualizarVistaRecepcion();
+                ActualizarVistaDespacho();
+            };
 
             _tabControlPrincipal.TabPages.Add(tabRecepcion);
             _tabControlPrincipal.TabPages.Add(tabDespacho);
@@ -762,5 +784,474 @@ namespace SistemaLogisticoWinForms
             string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
             _txtBitacora.AppendText(linea);
         }
+
+        #region Pestaña 2: Despacho y Auditoría
+
+        private void ConstruirPestanaDespacho(TabPage tab)
+        {
+            tab.Padding = new Padding(12);
+
+            TableLayoutPanel layoutPrincipal = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Panel panelIzquierdo = ConstruirPanelControlDespacho();
+            Panel panelDerecho = ConstruirPanelVisualizacionDespacho();
+
+            layoutPrincipal.Controls.Add(panelIzquierdo, 0, 0);
+            layoutPrincipal.Controls.Add(panelDerecho, 1, 0);
+            tab.Controls.Add(layoutPrincipal);
+        }
+
+        private Panel ConstruirPanelControlDespacho()
+        {
+            Panel contenedor = new()
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 0, 10, 0)
+            };
+
+            TableLayoutPanel pilaVertical = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 335F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            // 1. Grupo Control de Despacho y Auditoría
+            GroupBox grpControl = new()
+            {
+                Text = "Control de Despacho, Flota y Pila Undo",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel tblControl = new()
+            {
+                Dock = DockStyle.Top,
+                Height = 105,
+                ColumnCount = 2,
+                RowCount = 3,
+                Padding = new Padding(2)
+            };
+            tblControl.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblControl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tblControl.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            tblControl.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            tblControl.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+
+            _cmbVehiculoDespacho = new ComboBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(6, 3, 2, 3)
+            };
+            for (int i = 0; i < _despachoService.Flota.Cantidad; i++)
+            {
+                Vehiculo v = _despachoService.Flota[i];
+                _cmbVehiculoDespacho.Items.Add($"{v.IdVehiculo} [{v.Placa}] (Cap: {v.CapacidadKg:F0} kg)");
+            }
+            if (_cmbVehiculoDespacho.Items.Count > 0)
+                _cmbVehiculoDespacho.SelectedIndex = 0;
+
+            _txtIdPedidoEstado = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                PlaceholderText = "Ej. PED-0001 (clic en tabla)",
+                Margin = new Padding(6, 3, 2, 3)
+            };
+
+            _cmbEstadoManual = new ComboBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(6, 3, 2, 3)
+            };
+            _cmbEstadoManual.Items.Add(EstadoPedido.EnAlmacen);
+            _cmbEstadoManual.Items.Add(EstadoPedido.EnRuta);
+            _cmbEstadoManual.Items.Add(EstadoPedido.Entregado);
+            _cmbEstadoManual.Items.Add(EstadoPedido.Cancelado);
+            _cmbEstadoManual.SelectedIndex = 2; // Entregado por defecto
+
+            AgregarFilaFormulario(tblControl, 0, "Vehículo Destino:", _cmbVehiculoDespacho);
+            AgregarFilaFormulario(tblControl, 1, "ID Pedido:", _txtIdPedidoEstado);
+            AgregarFilaFormulario(tblControl, 2, "Nuevo Estado:", _cmbEstadoManual);
+
+            TableLayoutPanel tblBotones = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                Padding = new Padding(0, 8, 0, 0)
+            };
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+
+            Button btnImportar = new() { Text = "1. Importar Pedidos a Cola", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            EstilosUI.EstilizarBoton(btnImportar, EstilosUI.ColorPrimario);
+            btnImportar.Click += BtnImportarCola_Click;
+
+            Button btnDespachar = new() { Text = "2. Despachar Siguiente a Vehículo", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            EstilosUI.EstilizarBoton(btnDespachar, EstilosUI.ColorSecundario);
+            btnDespachar.Click += BtnDespacharVehiculo_Click;
+
+            Button btnCambiarEstado = new() { Text = "3. Cambiar Estado Manual", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            EstilosUI.EstilizarBoton(btnCambiarEstado, EstilosUI.ColorAdvertencia);
+            btnCambiarEstado.Click += BtnCambiarEstadoManual_Click;
+
+            Button btnRevertir = new() { Text = "4. Revertir Última Operación (Pila Undo)", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            EstilosUI.EstilizarBoton(btnRevertir, EstilosUI.ColorPeligro);
+            btnRevertir.Click += BtnRevertirAuditoria_Click;
+
+            tblBotones.Controls.Add(btnImportar, 0, 0);
+            tblBotones.Controls.Add(btnDespachar, 0, 1);
+            tblBotones.Controls.Add(btnCambiarEstado, 0, 2);
+            tblBotones.Controls.Add(btnRevertir, 0, 3);
+
+            grpControl.Controls.Add(tblBotones);
+            grpControl.Controls.Add(tblControl);
+
+            // 2. Bitácora de Despacho
+            GroupBox grpBitacora = new()
+            {
+                Text = "Bitácora de Despacho, Capacidad y Auditoría",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            _txtBitacoraDespacho = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = EstilosUI.FuenteMonoespaciada,
+                BackColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.FromArgb(226, 232, 240)
+            };
+            grpBitacora.Controls.Add(_txtBitacoraDespacho);
+
+            pilaVertical.Controls.Add(grpControl, 0, 0);
+            pilaVertical.Controls.Add(grpBitacora, 0, 1);
+            contenedor.Controls.Add(pilaVertical);
+
+            return contenedor;
+        }
+
+        private Panel ConstruirPanelVisualizacionDespacho()
+        {
+            Panel contenedor = new() { Dock = DockStyle.Fill };
+
+            TableLayoutPanel layoutDerecho = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 35F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 28F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 37F));
+
+            // Panel 1: ColaPrioridad
+            GroupBox grpCola = new()
+            {
+                Text = "TDA 3: ColaPrioridad<Pedido> (Min-Heap: Express = 1 antes que Estándar = 2, FIFO en empate)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layoutCola = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layoutCola.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutCola.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _lblMetricasCola = new Label
+            {
+                AutoSize = true,
+                Font = EstilosUI.FuenteNormal,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                Margin = new Padding(0, 2, 0, 6)
+            };
+
+            _dgvColaPrioridad = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvColaPrioridad);
+            _dgvColaPrioridad.Columns.Add("Orden", "Orden");
+            _dgvColaPrioridad.Columns.Add("IdPedido", "ID Pedido");
+            _dgvColaPrioridad.Columns.Add("Guia", "Guía");
+            _dgvColaPrioridad.Columns.Add("Cliente", "Cliente");
+            _dgvColaPrioridad.Columns.Add("Peso", "Peso (kg)");
+            _dgvColaPrioridad.Columns.Add("Prioridad", "Prioridad");
+            _dgvColaPrioridad.Columns.Add("Estado", "Estado");
+            _dgvColaPrioridad.Columns["Orden"]!.FillWeight = 45;
+            _dgvColaPrioridad.Columns["Peso"]!.FillWeight = 60;
+            _dgvColaPrioridad.CellClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0)
+                    _txtIdPedidoEstado.Text = _dgvColaPrioridad.Rows[e.RowIndex].Cells["IdPedido"].Value?.ToString() ?? string.Empty;
+            };
+
+            layoutCola.Controls.Add(_lblMetricasCola, 0, 0);
+            layoutCola.Controls.Add(_dgvColaPrioridad, 0, 1);
+            grpCola.Controls.Add(layoutCola);
+
+            // Panel 2: Flota de Vehículos
+            GroupBox grpFlota = new()
+            {
+                Text = "Flota de Vehículos y Asignación de Carga",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            _dgvFlota = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvFlota);
+            _dgvFlota.Columns.Add("IdVehiculo", "ID Vehículo");
+            _dgvFlota.Columns.Add("Placa", "Placa");
+            _dgvFlota.Columns.Add("Capacidad", "Capacidad (kg)");
+            _dgvFlota.Columns.Add("CargaActual", "Carga Actual (kg)");
+            _dgvFlota.Columns.Add("Ocupacion", "Ocupación (%)");
+            _dgvFlota.Columns.Add("Pedidos", "Pedidos Asignados");
+            _dgvFlota.Columns.Add("Disponible", "Disponible");
+            _dgvFlota.CellClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0 && e.RowIndex < _cmbVehiculoDespacho.Items.Count)
+                    _cmbVehiculoDespacho.SelectedIndex = e.RowIndex;
+            };
+            grpFlota.Controls.Add(_dgvFlota);
+
+            // Panel 3: Pila de Auditoría
+            GroupBox grpPila = new()
+            {
+                Text = "TDA 4: Pila<RegistroAuditoria> (Nodos Enlazados LIFO — Tope arriba)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layoutPila = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layoutPila.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutPila.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _lblMetricasPila = new Label
+            {
+                AutoSize = true,
+                Font = EstilosUI.FuenteNormal,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                Margin = new Padding(0, 2, 0, 6)
+            };
+
+            _dgvPilaAuditoria = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvPilaAuditoria);
+            _dgvPilaAuditoria.Columns.Add("IdOp", "ID Op.");
+            _dgvPilaAuditoria.Columns.Add("Hora", "Hora");
+            _dgvPilaAuditoria.Columns.Add("IdPedido", "ID Pedido");
+            _dgvPilaAuditoria.Columns.Add("Guia", "Guía");
+            _dgvPilaAuditoria.Columns.Add("EstadoAnt", "Estado Ant.");
+            _dgvPilaAuditoria.Columns.Add("EstadoNuevo", "Estado Nuevo");
+            _dgvPilaAuditoria.Columns.Add("Vehiculo", "Vehículo");
+            _dgvPilaAuditoria.Columns.Add("Descripcion", "Descripción");
+            _dgvPilaAuditoria.Columns["IdOp"]!.FillWeight = 55;
+            _dgvPilaAuditoria.Columns["Hora"]!.FillWeight = 55;
+            _dgvPilaAuditoria.Columns["Descripcion"]!.FillWeight = 160;
+            _dgvPilaAuditoria.CellClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0)
+                    _txtIdPedidoEstado.Text = _dgvPilaAuditoria.Rows[e.RowIndex].Cells["IdPedido"].Value?.ToString() ?? string.Empty;
+            };
+
+            layoutPila.Controls.Add(_lblMetricasPila, 0, 0);
+            layoutPila.Controls.Add(_dgvPilaAuditoria, 0, 1);
+            grpPila.Controls.Add(layoutPila);
+
+            layoutDerecho.Controls.Add(grpCola, 0, 0);
+            layoutDerecho.Controls.Add(grpFlota, 0, 1);
+            layoutDerecho.Controls.Add(grpPila, 0, 2);
+            contenedor.Controls.Add(layoutDerecho);
+
+            return contenedor;
+        }
+
+        private void BtnImportarCola_Click(object? sender, EventArgs e)
+        {
+            int importados = _despachoService.ImportarDesdeAlmacen(_recepcionService.AlmacenDinamico);
+            if (importados == 0)
+            {
+                RegistrarEventoDespacho("[IMPORTACIÓN] No hay nuevos pedidos en estado EnAlmacen para importar.");
+            }
+            else
+            {
+                RegistrarEventoDespacho($"[IMPORTACIÓN] Se encolaron {importados} pedido(s) en la ColaPrioridad.");
+            }
+
+            ActualizarVistaDespacho();
+        }
+
+        private void BtnDespacharVehiculo_Click(object? sender, EventArgs e)
+        {
+            if (_cmbVehiculoDespacho.SelectedIndex < 0)
+            {
+                MessageBox.Show("Seleccione un vehículo de la flota.", "Vehículo requerido", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string idVehiculo = _despachoService.Flota[_cmbVehiculoDespacho.SelectedIndex].IdVehiculo;
+            try
+            {
+                Pedido despachado = _despachoService.DespacharSiguienteAVehiculo(idVehiculo);
+                RegistrarEventoDespacho(
+                    $"[DESPACHO] {despachado.IdPedido} ({despachado.Paquete.Prioridad}, {despachado.Paquete.PesoKg:F2} kg) asignado a {idVehiculo} -> EnRuta.");
+                ActualizarVistaRecepcion();
+                ActualizarVistaDespacho();
+            }
+            catch (InvalidOperationException ex)
+            {
+                RegistrarEventoDespacho($"[ERROR DESPACHO] {ex.Message}");
+                MessageBox.Show(ex.Message, "Operación rechazada", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnCambiarEstadoManual_Click(object? sender, EventArgs e)
+        {
+            if (_cmbEstadoManual.SelectedItem is not EstadoPedido nuevoEstado)
+                return;
+
+            try
+            {
+                RegistroAuditoria reg = _despachoService.CambiarEstadoManual(
+                    _txtIdPedidoEstado.Text,
+                    nuevoEstado,
+                    _recepcionService.AlmacenDinamico);
+
+                RegistrarEventoDespacho($"[ESTADO] {reg.IdPedido}: {reg.EstadoAnterior} -> {reg.EstadoNuevo} (Auditado: {reg.IdOperacion}).");
+                ActualizarVistaRecepcion();
+                ActualizarVistaDespacho();
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                RegistrarEventoDespacho($"[ERROR ESTADO] {ex.Message}");
+                MessageBox.Show(ex.Message, "No se pudo cambiar el estado", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnRevertirAuditoria_Click(object? sender, EventArgs e)
+        {
+            try
+            {
+                RegistroAuditoria revertido = _despachoService.RevertirUltimaAccion(_recepcionService.AlmacenDinamico);
+                RegistrarEventoDespacho(
+                    $"[UNDO {revertido.IdOperacion}] {revertido.IdPedido} restaurado a {revertido.EstadoAnterior}" +
+                    (revertido.IdVehiculoAsignado is not null ? $" (descargado de {revertido.IdVehiculoAsignado} y reencolado)." : "."));
+                ActualizarVistaRecepcion();
+                ActualizarVistaDespacho();
+            }
+            catch (InvalidOperationException ex)
+            {
+                RegistrarEventoDespacho($"[UNDO VACÍO] {ex.Message}");
+                MessageBox.Show(ex.Message, "Pila de Auditoría Vacía", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        private void ActualizarVistaDespacho()
+        {
+            // 1. ColaPrioridad
+            Pedido[] ordenados = _despachoService.ColaDespacho.ObtenerElementosOrdenados();
+            int expressCount = 0;
+            int estandarCount = 0;
+
+            _dgvColaPrioridad.Rows.Clear();
+            for (int i = 0; i < ordenados.Length; i++)
+            {
+                Pedido p = ordenados[i];
+                if (p.Paquete.Prioridad == TipoPrioridad.Express)
+                    expressCount++;
+                else
+                    estandarCount++;
+
+                _dgvColaPrioridad.Rows.Add(
+                    i + 1,
+                    p.IdPedido,
+                    p.Paquete.NumeroGuia,
+                    p.Cliente.Nombre,
+                    p.Paquete.PesoKg.ToString("F2"),
+                    p.Paquete.Prioridad.ToString(),
+                    p.Paquete.Estado.ToString());
+            }
+
+            _lblMetricasCola.Text =
+                $"En cola: {_despachoService.ColaDespacho.Cantidad} | Express: {expressCount} | Estándar: {estandarCount} | " +
+                $"Capacidad Heap: {_despachoService.ColaDespacho.Capacidad}";
+
+            // 2. Flota de Vehículos
+            _dgvFlota.Rows.Clear();
+            for (int i = 0; i < _despachoService.Flota.Cantidad; i++)
+            {
+                Vehiculo v = _despachoService.Flota[i];
+                double ocupacion = v.CapacidadKg > 0 ? (v.CargaActualKg * 100.0) / v.CapacidadKg : 0;
+                int pedidosAsignados = _despachoService.ContarPedidosAsignados(v.IdVehiculo);
+
+                _dgvFlota.Rows.Add(
+                    v.IdVehiculo,
+                    v.Placa,
+                    v.CapacidadKg.ToString("F2"),
+                    v.CargaActualKg.ToString("F2"),
+                    $"{ocupacion:F1}%",
+                    pedidosAsignados,
+                    v.Disponible ? "Sí" : "Lleno");
+            }
+
+            // 3. Pila de Auditoría (LIFO)
+            RegistroAuditoria[] historial = _despachoService.PilaAuditoria.ObtenerHistorial();
+            _lblMetricasPila.Text =
+                $"Registros en Pila: {_despachoService.PilaAuditoria.Cantidad} | " +
+                $"Tope actual: {(_despachoService.PilaAuditoria.EstaVacia ? "Ninguno (Vacía)" : _despachoService.PilaAuditoria.Peek().IdOperacion)}";
+
+            _dgvPilaAuditoria.Rows.Clear();
+            for (int i = 0; i < historial.Length; i++)
+            {
+                RegistroAuditoria r = historial[i];
+                _dgvPilaAuditoria.Rows.Add(
+                    r.IdOperacion,
+                    r.FechaHora.ToString("HH:mm:ss"),
+                    r.IdPedido,
+                    r.NumeroGuia,
+                    r.EstadoAnterior.ToString(),
+                    r.EstadoNuevo.ToString(),
+                    r.IdVehiculoAsignado ?? "—",
+                    r.DescripcionAccion);
+            }
+        }
+
+        private void RegistrarEventoDespacho(string mensaje)
+        {
+            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
+            _txtBitacoraDespacho.AppendText(linea);
+        }
+
+        #endregion
     }
 }
