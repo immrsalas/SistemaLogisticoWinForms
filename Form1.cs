@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using SistemaLogisticoWinForms.Domain.Entities;
 using SistemaLogisticoWinForms.Domain.Enums;
@@ -17,6 +18,7 @@ namespace SistemaLogisticoWinForms
         private readonly RecepcionService _recepcionConcrete;
         private readonly IDespachoService _despachoService;
         private readonly IIndexacionService _indexacionService;
+        private readonly IRuteoService _ruteoService;
 
         private TabControl _tabControlPrincipal = null!;
 
@@ -72,6 +74,29 @@ namespace SistemaLogisticoWinForms
         private TextBox _txtBitacoraCatalogo = null!;
         private int _contadorCatalogo = 1;
 
+        // Controles de la pestaña 4: Red Logística y Ruteo
+        private TextBox _txtNodoId = null!;
+        private TextBox _txtNodoNombre = null!;
+        private ComboBox _cmbNodoTipo = null!;
+        private TextBox _txtNodoDireccion = null!;
+        private ComboBox _cmbAristaOrigen = null!;
+        private ComboBox _cmbAristaDestino = null!;
+        private NumericUpDown _numAristaDistancia = null!;
+        private NumericUpDown _numAristaTiempo = null!;
+        private NumericUpDown _numAristaCosto = null!;
+        private ComboBox _cmbPedidoRuteo = null!;
+        private ComboBox _cmbRutaOrigen = null!;
+        private ComboBox _cmbRutaDestino = null!;
+        private ComboBox _cmbCriterioRuta = null!;
+        private Label _lblResumenRuta = null!;
+        private Label _lblTotalesRuta = null!;
+        private LienzoGrafoPanel _panelMapaGrafo = null!;
+        private DataGridView _dgvHojaRuta = null!;
+        private DataGridView _dgvAristasRed = null!;
+        private DataGridView _dgvNodosRed = null!;
+        private TextBox _txtBitacoraRuteo = null!;
+        private ResultadoRutaOptima? _ultimaRutaCalculada;
+
         /// <summary>
         /// Inicializa una nueva instancia de <see cref="Form1"/>.
         /// </summary>
@@ -83,15 +108,18 @@ namespace SistemaLogisticoWinForms
             _recepcionService = _recepcionConcrete;
             _despachoService = new ServicioDespacho();
             _indexacionService = new ServicioIndexacionBusqueda();
+            _ruteoService = new ServicioRuteoDijkstra();
 
             InicializarInterfazBase();
             AutocompletarCamposDemo();
             ActualizarVistaRecepcion();
             ActualizarVistaDespacho();
             ActualizarVistaCatalogo();
+            ActualizarVistaRedLogistica();
             RegistrarEvento("Sistema inicializado. BufferEstático(Cap=5) y ArregloDinámico(CapInicial=4) listos.");
             RegistrarEventoDespacho("Módulo de Despacho y Auditoría listo. Flota base: 3 vehículos cargados.");
             RegistrarEventoCatalogo("TablaHashPaquetes(Cubetas=17, Umbral=0.75) y Catálogo Secuencial listos.");
+            RegistrarEventoRuteo($"Red logística inicial cargada ({_ruteoService.Grafo.CantidadNodos} nodos, {_ruteoService.Grafo.CantidadAristas} aristas).");
         }
 
         private void InicializarInterfazBase()
@@ -138,19 +166,21 @@ namespace SistemaLogisticoWinForms
             TabPage tabRecepcion = new("1. Recepción y TDAs") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabDespacho = new("2. Despacho y Auditoría") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabCatalogo = new("3. Catálogo e Índice") { BackColor = EstilosUI.ColorFondoPrincipal };
-            TabPage tabRed = CrearPestanaEnConstruccion("4. Red Logística y Ruteo", "Módulo de Grafo Dirigido Ponderado, BFS/DFS y Dijkstra — Próxima fase.");
+            TabPage tabRed = new("4. Red Logística y Ruteo") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabBenchmarks = CrearPestanaEnConstruccion("5. Ordenamiento y Benchmarks", "Módulo de QuickSort, MergeSort, HeapSort y métricas de rendimiento — Próxima fase.");
             TabPage tabPruebas = CrearPestanaEnConstruccion("6. Pruebas y Casos Borde", "Módulo de validación de casos límite y estrés de TDAs — Próxima fase.");
 
             ConstruirPestanaRecepcion(tabRecepcion);
             ConstruirPestanaDespacho(tabDespacho);
             ConstruirPestanaCatalogo(tabCatalogo);
+            ConstruirPestanaRedLogistica(tabRed);
 
             _tabControlPrincipal.SelectedIndexChanged += (_, _) =>
             {
                 ActualizarVistaRecepcion();
                 ActualizarVistaDespacho();
                 ActualizarVistaCatalogo();
+                ActualizarSelectorPedidosRuteo();
             };
 
             _tabControlPrincipal.TabPages.Add(tabRecepcion);
@@ -1783,6 +1813,894 @@ namespace SistemaLogisticoWinForms
         {
             string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
             _txtBitacoraCatalogo.AppendText(linea);
+        }
+
+        #endregion
+
+        #region Pestaña 4: Red Logística y Ruteo
+
+        private sealed class LienzoGrafoPanel : Panel
+        {
+            public LienzoGrafoPanel()
+            {
+                DoubleBuffered = true;
+                ResizeRedraw = true;
+            }
+        }
+
+        private void ConstruirPestanaRedLogistica(TabPage tab)
+        {
+            tab.Padding = new Padding(12);
+
+            TableLayoutPanel layoutPrincipal = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Panel panelIzquierdo = ConstruirPanelControlRuteo();
+            Panel panelDerecho = ConstruirPanelVisualizacionRuteo();
+
+            layoutPrincipal.Controls.Add(panelIzquierdo, 0, 0);
+            layoutPrincipal.Controls.Add(panelDerecho, 1, 0);
+            tab.Controls.Add(layoutPrincipal);
+        }
+
+        private Panel ConstruirPanelControlRuteo()
+        {
+            Panel contenedor = new()
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 0, 10, 0)
+            };
+
+            TableLayoutPanel pilaVertical = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 56F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 44F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 125F));
+
+            // 1. Grupo Edición de Red Vial
+            GroupBox grpRed = new()
+            {
+                Text = "Edición de Red Logística (Nodos, Aristas y Pedidos)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            TabControl tabEdicion = new() { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal };
+            TabPage tabArista = new("Arista Vial") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
+            TabPage tabNodo = new("Nodo") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
+            TabPage tabPedido = new("Desde Pedido") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
+
+            // Sub-pestaña Arista Vial
+            TableLayoutPanel layoutArista = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layoutArista.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layoutArista.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            TableLayoutPanel tblArista = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5 };
+            tblArista.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblArista.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int r = 0; r < 5; r++)
+                tblArista.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
+
+            _cmbAristaOrigen = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbAristaDestino = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _numAristaDistancia = new NumericUpDown { Dock = DockStyle.Fill, DecimalPlaces = 1, Minimum = 0.5M, Maximum = 5000M, Value = 15.0M, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _numAristaTiempo = new NumericUpDown { Dock = DockStyle.Fill, DecimalPlaces = 1, Minimum = 1.0M, Maximum = 5000M, Value = 20.0M, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _numAristaCosto = new NumericUpDown { Dock = DockStyle.Fill, DecimalPlaces = 2, Minimum = 0.00M, Maximum = 50000M, Value = 95.00M, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+
+            AgregarFilaFormulario(tblArista, 0, "Origen:", _cmbAristaOrigen);
+            AgregarFilaFormulario(tblArista, 1, "Destino:", _cmbAristaDestino);
+            AgregarFilaFormulario(tblArista, 2, "Distancia (km):", _numAristaDistancia);
+            AgregarFilaFormulario(tblArista, 3, "Tiempo (min):", _numAristaTiempo);
+            AgregarFilaFormulario(tblArista, 4, "Costo ($):", _numAristaCosto);
+
+            Button btnGuardarArista = new() { Text = "Agregar / Actualizar Arista Vial", Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0) };
+            EstilosUI.EstilizarBoton(btnGuardarArista, EstilosUI.ColorPrimario);
+            btnGuardarArista.Click += BtnGuardarArista_Click;
+
+            layoutArista.Controls.Add(tblArista, 0, 0);
+            layoutArista.Controls.Add(btnGuardarArista, 0, 1);
+            tabArista.Controls.Add(layoutArista);
+
+            // Sub-pestaña Nodo
+            TableLayoutPanel layoutNodo = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layoutNodo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layoutNodo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            TableLayoutPanel tblNodo = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4 };
+            tblNodo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblNodo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int r = 0; r < 4; r++)
+                tblNodo.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+
+            _txtNodoId = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "DOM-004", Margin = new Padding(6, 2, 2, 2) };
+            _txtNodoNombre = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Centro Distribución Oeste", Margin = new Padding(6, 2, 2, 2) };
+            _cmbNodoTipo = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbNodoTipo.Items.Add(TipoNodoLogistico.AlmacenCentral);
+            _cmbNodoTipo.Items.Add(TipoNodoLogistico.CentroAcopio);
+            _cmbNodoTipo.Items.Add(TipoNodoLogistico.DomicilioEntrega);
+            _cmbNodoTipo.SelectedIndex = 2;
+            _txtNodoDireccion = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Av. Poniente 450", Margin = new Padding(6, 2, 2, 2) };
+
+            AgregarFilaFormulario(tblNodo, 0, "ID Nodo:", _txtNodoId);
+            AgregarFilaFormulario(tblNodo, 1, "Nombre:", _txtNodoNombre);
+            AgregarFilaFormulario(tblNodo, 2, "Tipo:", _cmbNodoTipo);
+            AgregarFilaFormulario(tblNodo, 3, "Dirección:", _txtNodoDireccion);
+
+            TableLayoutPanel tblBotonesNodo = new() { Dock = DockStyle.Fill, Height = 38, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 6, 0, 0) };
+            tblBotonesNodo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55F));
+            tblBotonesNodo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45F));
+
+            Button btnAgregarNodo = new() { Text = "Agregar Nodo", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
+            EstilosUI.EstilizarBoton(btnAgregarNodo, EstilosUI.ColorSecundario);
+            btnAgregarNodo.Click += BtnAgregarNodo_Click;
+
+            Button btnEliminarNodo = new() { Text = "Eliminar Nodo", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
+            EstilosUI.EstilizarBoton(btnEliminarNodo, EstilosUI.ColorPeligro);
+            btnEliminarNodo.Click += BtnEliminarNodo_Click;
+
+            tblBotonesNodo.Controls.Add(btnAgregarNodo, 0, 0);
+            tblBotonesNodo.Controls.Add(btnEliminarNodo, 1, 0);
+            layoutNodo.Controls.Add(tblNodo, 0, 0);
+            layoutNodo.Controls.Add(tblBotonesNodo, 0, 1);
+            tabNodo.Controls.Add(layoutNodo);
+
+            // Sub-pestaña Cargar desde Pedido
+            TableLayoutPanel tblPedidoRuta = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(4) };
+            tblPedidoRuta.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tblPedidoRuta.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            tblPedidoRuta.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            Label lblInfoPedido = new()
+            {
+                Text = "Seleccione un pedido almacenado (Bloque 1) para cargar su Nodo Origen y Nodo Destino en Dijkstra:",
+                AutoSize = true,
+                MaximumSize = new Size(410, 0),
+                Font = EstilosUI.FuenteNormal,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            _cmbPedidoRuteo = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal };
+            Button btnAplicarPedido = new() { Text = "Cargar Origen/Destino del Pedido", Dock = DockStyle.Top, Margin = new Padding(0, 8, 0, 0) };
+            EstilosUI.EstilizarBoton(btnAplicarPedido, EstilosUI.ColorSecundario);
+            btnAplicarPedido.Click += BtnAplicarPedidoRuteo_Click;
+
+            tblPedidoRuta.Controls.Add(lblInfoPedido, 0, 0);
+            tblPedidoRuta.Controls.Add(_cmbPedidoRuteo, 0, 1);
+            tblPedidoRuta.Controls.Add(btnAplicarPedido, 0, 2);
+            tabPedido.Controls.Add(tblPedidoRuta);
+
+            tabEdicion.TabPages.Add(tabArista);
+            tabEdicion.TabPages.Add(tabNodo);
+            tabEdicion.TabPages.Add(tabPedido);
+            grpRed.Controls.Add(tabEdicion);
+
+            // 2. Grupo Cálculo de Ruta Óptima (Dijkstra)
+            GroupBox grpDijkstra = new()
+            {
+                Text = "Cálculo de Ruta Óptima (Dijkstra)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layoutDijkstra = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layoutDijkstra.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layoutDijkstra.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            TableLayoutPanel tblRuta = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3 };
+            tblRuta.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblRuta.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tblRuta.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
+            tblRuta.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
+            tblRuta.RowStyles.Add(new RowStyle(SizeType.Percent, 33.34F));
+
+            _cmbRutaOrigen = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbRutaDestino = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbCriterioRuta = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbCriterioRuta.Items.Add("Distancia (km)");
+            _cmbCriterioRuta.Items.Add("Tiempo (min)");
+            _cmbCriterioRuta.Items.Add("Costo ($)");
+            _cmbCriterioRuta.SelectedIndex = 0;
+            _cmbCriterioRuta.SelectedIndexChanged += (_, _) => _panelMapaGrafo?.Invalidate();
+
+            AgregarFilaFormulario(tblRuta, 0, "Nodo Origen:", _cmbRutaOrigen);
+            AgregarFilaFormulario(tblRuta, 1, "Nodo Destino:", _cmbRutaDestino);
+            AgregarFilaFormulario(tblRuta, 2, "Criterio:", _cmbCriterioRuta);
+
+            TableLayoutPanel tblBotonesRuta = new()
+            {
+                Dock = DockStyle.Fill,
+                Height = 82,
+                ColumnCount = 1,
+                RowCount = 2,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+            tblBotonesRuta.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            tblBotonesRuta.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            Button btnCalcularRuta = new() { Text = "Calcular Ruta Óptima (Dijkstra)", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 3) };
+            EstilosUI.EstilizarBoton(btnCalcularRuta, EstilosUI.ColorPrimario);
+            btnCalcularRuta.Click += BtnCalcularRuta_Click;
+
+            Button btnRestablecerRed = new() { Text = "Restablecer Red Inicial", Dock = DockStyle.Fill, Margin = new Padding(0, 3, 0, 0) };
+            EstilosUI.EstilizarBoton(btnRestablecerRed, EstilosUI.ColorTextoSecundario);
+            btnRestablecerRed.Click += BtnRestablecerRed_Click;
+
+            tblBotonesRuta.Controls.Add(btnCalcularRuta, 0, 0);
+            tblBotonesRuta.Controls.Add(btnRestablecerRed, 0, 1);
+
+            layoutDijkstra.Controls.Add(tblRuta, 0, 0);
+            layoutDijkstra.Controls.Add(tblBotonesRuta, 0, 1);
+            grpDijkstra.Controls.Add(layoutDijkstra);
+
+            // 3. Bitácora de Ruteo
+            GroupBox grpBitacora = new()
+            {
+                Text = "Bitácora de Ruteo y Excepciones",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            _txtBitacoraRuteo = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = EstilosUI.FuenteMonoespaciada,
+                BackColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.FromArgb(226, 232, 240)
+            };
+            grpBitacora.Controls.Add(_txtBitacoraRuteo);
+
+            pilaVertical.Controls.Add(grpRed, 0, 0);
+            pilaVertical.Controls.Add(grpDijkstra, 0, 1);
+            pilaVertical.Controls.Add(grpBitacora, 0, 2);
+            contenedor.Controls.Add(pilaVertical);
+
+            return contenedor;
+        }
+
+        private Panel ConstruirPanelVisualizacionRuteo()
+        {
+            Panel contenedor = new() { Dock = DockStyle.Fill };
+
+            TableLayoutPanel layoutDerecho = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 54F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 46F));
+
+            // 1. Tarjeta Resumen de Ruta
+            GroupBox grpResumen = new()
+            {
+                Text = "Resultado de Ruta Óptima (Reconstrucción Recursiva)",
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10, 6, 10, 8)
+            };
+
+            TableLayoutPanel tblResumen = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
+            _lblResumenRuta = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(760, 0),
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorPrimario,
+                Text = "Seleccione origen, destino y criterio, y presione 'Calcular Ruta Óptima (Dijkstra)'.",
+                Margin = new Padding(0, 2, 0, 4)
+            };
+            _lblTotalesRuta = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(760, 0),
+                Font = EstilosUI.FuenteNormal,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                Text = "Distancia Total: — | Tiempo Total: — | Costo Total: —",
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            tblResumen.Controls.Add(_lblResumenRuta, 0, 0);
+            tblResumen.Controls.Add(_lblTotalesRuta, 0, 1);
+            grpResumen.Controls.Add(tblResumen);
+
+            // 2. Mapa Visual del Grafo
+            GroupBox grpMapa = new()
+            {
+                Text = "TDA 6: GrafoLogistico (Representación Gráfica Dirigida y Ponderada)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            _panelMapaGrafo = new LienzoGrafoPanel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(248, 250, 252),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            _panelMapaGrafo.Paint += PanelMapaGrafo_Paint;
+            grpMapa.Controls.Add(_panelMapaGrafo);
+
+            // 3. Tablas de Hoja de Ruta, Aristas y Nodos
+            TabControl tabTablas = new() { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal };
+            TabPage tabHoja = new("Hoja de Ruta (Tramos)") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
+            TabPage tabAristas = new("Aristas Viales") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
+            TabPage tabNodos = new("Nodos de la Red") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
+
+            _dgvHojaRuta = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvHojaRuta);
+            _dgvHojaRuta.Columns.Add("Paso", "Paso");
+            _dgvHojaRuta.Columns.Add("Origen", "Origen");
+            _dgvHojaRuta.Columns.Add("Destino", "Destino");
+            _dgvHojaRuta.Columns.Add("Distancia", "Distancia (km)");
+            _dgvHojaRuta.Columns.Add("Tiempo", "Tiempo (min)");
+            _dgvHojaRuta.Columns.Add("Costo", "Costo ($)");
+            _dgvHojaRuta.Columns.Add("Acumulado", "Acumulado Criterio");
+            _dgvHojaRuta.Columns["Paso"]!.FillWeight = 40;
+
+            _dgvAristasRed = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvAristasRed);
+            _dgvAristasRed.Columns.Add("Origen", "Origen");
+            _dgvAristasRed.Columns.Add("Destino", "Destino");
+            _dgvAristasRed.Columns.Add("Distancia", "Distancia (km)");
+            _dgvAristasRed.Columns.Add("Tiempo", "Tiempo (min)");
+            _dgvAristasRed.Columns.Add("Costo", "Costo ($)");
+
+            _dgvNodosRed = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvNodosRed);
+            _dgvNodosRed.Columns.Add("Id", "ID Nodo");
+            _dgvNodosRed.Columns.Add("Nombre", "Nombre");
+            _dgvNodosRed.Columns.Add("Tipo", "Tipo");
+            _dgvNodosRed.Columns.Add("Direccion", "Dirección");
+            _dgvNodosRed.Columns.Add("Salientes", "Vecinos Salientes");
+            _dgvNodosRed.Columns["Salientes"]!.FillWeight = 60;
+
+            tabHoja.Controls.Add(_dgvHojaRuta);
+            tabAristas.Controls.Add(_dgvAristasRed);
+            tabNodos.Controls.Add(_dgvNodosRed);
+
+            tabTablas.TabPages.Add(tabHoja);
+            tabTablas.TabPages.Add(tabAristas);
+            tabTablas.TabPages.Add(tabNodos);
+
+            layoutDerecho.Controls.Add(grpResumen, 0, 0);
+            layoutDerecho.Controls.Add(grpMapa, 0, 1);
+            layoutDerecho.Controls.Add(tabTablas, 0, 2);
+            contenedor.Controls.Add(layoutDerecho);
+
+            return contenedor;
+        }
+
+        private void BtnAgregarNodo_Click(object? sender, EventArgs e)
+        {
+            try
+            {
+                TipoNodoLogistico tipo = _cmbNodoTipo.SelectedItem is TipoNodoLogistico t
+                    ? t
+                    : TipoNodoLogistico.DomicilioEntrega;
+
+                NodoDistribucion nodo = new(_txtNodoId.Text, _txtNodoNombre.Text, tipo, _txtNodoDireccion.Text);
+                _ruteoService.Grafo.AgregarNodo(nodo);
+
+                RegistrarEventoRuteo($"[NODO AGREGADO] {nodo.Id} - {nodo.Nombre} ({nodo.Tipo}).");
+                _ultimaRutaCalculada = null;
+                ActualizarVistaRedLogistica();
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                RegistrarEventoRuteo($"[ERROR NODO] {ex.Message}");
+                MessageBox.Show(ex.Message, "Error al agregar nodo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnEliminarNodo_Click(object? sender, EventArgs e)
+        {
+            string idNodo = _txtNodoId.Text;
+            if (_ruteoService.Grafo.EliminarNodo(idNodo))
+            {
+                RegistrarEventoRuteo($"[NODO ELIMINADO] '{idNodo.Trim().ToUpperInvariant()}' y sus aristas asociadas fueron removidos.");
+                _ultimaRutaCalculada = null;
+                ActualizarVistaRedLogistica();
+            }
+            else
+            {
+                RegistrarEventoRuteo($"[NODO NO ENCONTRADO] No existe el nodo '{idNodo}' para eliminar.");
+                MessageBox.Show("El nodo indicado no existe en la red logística.", "Nodo no encontrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        private void BtnGuardarArista_Click(object? sender, EventArgs e)
+        {
+            if (_cmbAristaOrigen.SelectedItem is not string origen || _cmbAristaDestino.SelectedItem is not string destino)
+            {
+                MessageBox.Show("Seleccione nodos válidos de origen y destino.", "Selección requerida", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                AristaVial arista = new(
+                    origen,
+                    destino,
+                    (double)_numAristaDistancia.Value,
+                    (double)_numAristaTiempo.Value,
+                    _numAristaCosto.Value);
+
+                bool esNueva = _ruteoService.Grafo.AgregarOActualizarArista(arista);
+                RegistrarEventoRuteo(esNueva
+                    ? $"[ARISTA AGREGADA] {arista}"
+                    : $"[ARISTA ACTUALIZADA] {arista}");
+
+                _ultimaRutaCalculada = null;
+                ActualizarVistaRedLogistica();
+            }
+            catch (Exception ex) when (ex is ArgumentException or ArgumentOutOfRangeException or KeyNotFoundException)
+            {
+                RegistrarEventoRuteo($"[ERROR ARISTA] {ex.Message}");
+                MessageBox.Show(ex.Message, "Error en arista vial", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnAplicarPedidoRuteo_Click(object? sender, EventArgs e)
+        {
+            int idx = _cmbPedidoRuteo.SelectedIndex;
+            if (idx < 0 || idx >= _recepcionService.AlmacenDinamico.Cantidad)
+            {
+                MessageBox.Show("No hay pedidos seleccionados en el Almacén Dinámico.", "Sin pedidos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            Pedido pedido = _recepcionService.AlmacenDinamico[idx];
+            if (!_ruteoService.Grafo.ExisteNodo(pedido.NodoOrigenId) || !_ruteoService.Grafo.ExisteNodo(pedido.NodoDestinoId))
+            {
+                string msg = $"El pedido {pedido.IdPedido} usa {pedido.NodoOrigenId} -> {pedido.NodoDestinoId}, pero uno de esos nodos no existe aún en el grafo.";
+                RegistrarEventoRuteo($"[AVISO PEDIDO] {msg}");
+                MessageBox.Show(msg, "Nodos no encontrados en grafo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            _cmbRutaOrigen.SelectedItem = pedido.NodoOrigenId.ToUpperInvariant();
+            _cmbRutaDestino.SelectedItem = pedido.NodoDestinoId.ToUpperInvariant();
+            RegistrarEventoRuteo($"[PEDIDO CARGADO] Ruta configurada para {pedido.IdPedido}: {pedido.NodoOrigenId} -> {pedido.NodoDestinoId}.");
+        }
+
+        private void BtnCalcularRuta_Click(object? sender, EventArgs e)
+        {
+            if (_cmbRutaOrigen.SelectedItem is not string origen || _cmbRutaDestino.SelectedItem is not string destino)
+            {
+                MessageBox.Show("Debe haber nodos disponibles para calcular la ruta.", "Red vacía", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            CriterioOptimizacionRuta criterio = ObtenerCriterioSeleccionado();
+
+            try
+            {
+                ResultadoRutaOptima res = _ruteoService.CalcularRutaOptima(origen, destino, criterio);
+                _ultimaRutaCalculada = res;
+
+                if (res.RutaEncontrada)
+                {
+                    string secuencia = ConstruirTextoSecuenciaNodos(res.SecuenciaNodos);
+                    _lblResumenRuta.Text = $"Ruta Óptima ({criterio}): {secuencia}";
+                    _lblResumenRuta.ForeColor = EstilosUI.ColorSecundario;
+                    _lblTotalesRuta.Text =
+                        $"Distancia Total: {res.DistanciaTotalKm:F1} km | " +
+                        $"Tiempo Total: {res.TiempoTotalMinutos:F1} min | " +
+                        $"Costo Total: ${res.CostoTotal:F2} | Tramos: {res.TramosRuta.Length}";
+
+                    RegistrarEventoRuteo(
+                        $"[DIJKSTRA OK - {criterio}] {secuencia} | {res.DistanciaTotalKm:F1} km, {res.TiempoTotalMinutos:F1} min, ${res.CostoTotal:F2}.");
+                }
+                else
+                {
+                    _lblResumenRuta.Text = res.MensajeEstado;
+                    _lblResumenRuta.ForeColor = EstilosUI.ColorPeligro;
+                    _lblTotalesRuta.Text = "Distancia Total: ∞ | Tiempo Total: ∞ | Costo Total: ∞";
+                    RegistrarEventoRuteo($"[SIN RUTA] {res.MensajeEstado}");
+                }
+
+                ActualizarTablaHojaRuta(res);
+                _panelMapaGrafo.Invalidate();
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
+            {
+                RegistrarEventoRuteo($"[ERROR DIJKSTRA] {ex.Message}");
+                MessageBox.Show(ex.Message, "Error en cálculo de ruta", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnRestablecerRed_Click(object? sender, EventArgs e)
+        {
+            _ruteoService.CargarRedInicial();
+            _ultimaRutaCalculada = null;
+            _lblResumenRuta.Text = "Red logística inicial restablecida. Seleccione origen y destino.";
+            _lblResumenRuta.ForeColor = EstilosUI.ColorPrimario;
+            _lblTotalesRuta.Text = "Distancia Total: — | Tiempo Total: — | Costo Total: —";
+            _dgvHojaRuta.Rows.Clear();
+            ActualizarVistaRedLogistica();
+            RegistrarEventoRuteo("[RED RESTABLECIDA] Topología inicial recargada.");
+        }
+
+        private CriterioOptimizacionRuta ObtenerCriterioSeleccionado() =>
+            _cmbCriterioRuta.SelectedIndex switch
+            {
+                1 => CriterioOptimizacionRuta.TiempoMinutos,
+                2 => CriterioOptimizacionRuta.Costo,
+                _ => CriterioOptimizacionRuta.DistanciaKm
+            };
+
+        private static string ConstruirTextoSecuenciaNodos(NodoDistribucion[] nodos)
+        {
+            if (nodos.Length == 0)
+                return string.Empty;
+
+            string texto = nodos[0].Id;
+            for (int i = 1; i < nodos.Length; i++)
+            {
+                texto += $" → {nodos[i].Id}";
+            }
+
+            return texto;
+        }
+
+        private void ActualizarTablaHojaRuta(ResultadoRutaOptima res)
+        {
+            _dgvHojaRuta.Rows.Clear();
+            if (!res.RutaEncontrada)
+                return;
+
+            double acumulado = 0.0;
+            for (int i = 0; i < res.TramosRuta.Length; i++)
+            {
+                AristaVial tramo = res.TramosRuta[i];
+                acumulado += res.Criterio switch
+                {
+                    CriterioOptimizacionRuta.DistanciaKm => tramo.DistanciaKm,
+                    CriterioOptimizacionRuta.TiempoMinutos => tramo.TiempoMinutos,
+                    CriterioOptimizacionRuta.Costo => (double)tramo.Costo,
+                    _ => tramo.DistanciaKm
+                };
+
+                string textoAcumulado = res.Criterio switch
+                {
+                    CriterioOptimizacionRuta.DistanciaKm => $"{acumulado:F1} km",
+                    CriterioOptimizacionRuta.TiempoMinutos => $"{acumulado:F1} min",
+                    CriterioOptimizacionRuta.Costo => $"${acumulado:F2}",
+                    _ => $"{acumulado:F1}"
+                };
+
+                _dgvHojaRuta.Rows.Add(
+                    i + 1,
+                    tramo.OrigenId,
+                    tramo.DestinoId,
+                    tramo.DistanciaKm.ToString("F1"),
+                    tramo.TiempoMinutos.ToString("F1"),
+                    $"${tramo.Costo:F2}",
+                    textoAcumulado);
+            }
+        }
+
+        private void ActualizarVistaRedLogistica()
+        {
+            NodoDistribucion[] nodos = _ruteoService.Grafo.ObtenerNodos();
+            AristaVial[] aristas = _ruteoService.Grafo.ObtenerAristas();
+
+            string? prevOrigen = _cmbRutaOrigen.SelectedItem as string;
+            string? prevDestino = _cmbRutaDestino.SelectedItem as string;
+
+            _cmbAristaOrigen.Items.Clear();
+            _cmbAristaDestino.Items.Clear();
+            _cmbRutaOrigen.Items.Clear();
+            _cmbRutaDestino.Items.Clear();
+
+            for (int i = 0; i < nodos.Length; i++)
+            {
+                string id = nodos[i].Id;
+                _cmbAristaOrigen.Items.Add(id);
+                _cmbAristaDestino.Items.Add(id);
+                _cmbRutaOrigen.Items.Add(id);
+                _cmbRutaDestino.Items.Add(id);
+            }
+
+            if (nodos.Length > 0)
+            {
+                _cmbAristaOrigen.SelectedIndex = 0;
+                _cmbAristaDestino.SelectedIndex = nodos.Length > 1 ? 1 : 0;
+
+                if (prevOrigen is not null && _cmbRutaOrigen.Items.Contains(prevOrigen))
+                    _cmbRutaOrigen.SelectedItem = prevOrigen;
+                else
+                    _cmbRutaOrigen.SelectedIndex = 0;
+
+                if (prevDestino is not null && _cmbRutaDestino.Items.Contains(prevDestino))
+                    _cmbRutaDestino.SelectedItem = prevDestino;
+                else
+                    _cmbRutaDestino.SelectedIndex = _cmbRutaDestino.Items.Contains("DOM-001")
+                        ? _cmbRutaDestino.Items.IndexOf("DOM-001")
+                        : (nodos.Length > 1 ? 1 : 0);
+            }
+
+            _dgvNodosRed.Rows.Clear();
+            for (int i = 0; i < nodos.Length; i++)
+            {
+                NodoDistribucion n = nodos[i];
+                AristaVial[] vecinos = _ruteoService.Grafo.ObtenerVecinos(n.Id);
+                _dgvNodosRed.Rows.Add(n.Id, n.Nombre, n.Tipo.ToString(), n.Direccion, vecinos.Length);
+            }
+
+            _dgvAristasRed.Rows.Clear();
+            for (int i = 0; i < aristas.Length; i++)
+            {
+                AristaVial a = aristas[i];
+                _dgvAristasRed.Rows.Add(
+                    a.OrigenId,
+                    a.DestinoId,
+                    a.DistanciaKm.ToString("F1"),
+                    a.TiempoMinutos.ToString("F1"),
+                    $"${a.Costo:F2}");
+            }
+
+            ActualizarSelectorPedidosRuteo();
+            _panelMapaGrafo.Invalidate();
+        }
+
+        private void ActualizarSelectorPedidosRuteo()
+        {
+            if (_cmbPedidoRuteo is null)
+                return;
+
+            _cmbPedidoRuteo.Items.Clear();
+            var almacen = _recepcionService.AlmacenDinamico;
+            for (int i = 0; i < almacen.Cantidad; i++)
+            {
+                Pedido p = almacen[i];
+                _cmbPedidoRuteo.Items.Add($"{p.IdPedido} ({p.NodoOrigenId} → {p.NodoDestinoId})");
+            }
+
+            if (_cmbPedidoRuteo.Items.Count > 0)
+                _cmbPedidoRuteo.SelectedIndex = 0;
+        }
+
+        private void PanelMapaGrafo_Paint(object? sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.FromArgb(248, 250, 252));
+
+            NodoDistribucion[] nodos = _ruteoService.Grafo.ObtenerNodos();
+            AristaVial[] aristas = _ruteoService.Grafo.ObtenerAristas();
+
+            if (nodos.Length == 0)
+            {
+                using Font fuenteVacio = new("Segoe UI", 10F, FontStyle.Italic);
+                using Brush pincelTexto = new SolidBrush(EstilosUI.ColorTextoSecundario);
+                g.DrawString("Grafo vacío. Agregue nodos para visualizar la red logística.", fuenteVacio, pincelTexto, 20, 20);
+                return;
+            }
+
+            int ancho = _panelMapaGrafo.ClientSize.Width;
+            int alto = _panelMapaGrafo.ClientSize.Height;
+            if (ancho < 120 || alto < 120)
+                return;
+
+            PointF[] posiciones = CalcularPosicionesNodos(nodos.Length, ancho, alto);
+            CriterioOptimizacionRuta criterioActivo = ObtenerCriterioSeleccionado();
+
+            using Pen penNormal = new(Color.FromArgb(148, 163, 184), 1.6f);
+            using Pen penOptimo = new(EstilosUI.ColorSecundario, 3.4f);
+            using AdjustableArrowCap flechaNormal = new(4.5f, 5.5f, true);
+            using AdjustableArrowCap flechaOptima = new(5.5f, 6.5f, true);
+            penNormal.CustomEndCap = flechaNormal;
+            penOptimo.CustomEndCap = flechaOptima;
+
+            using Font fuentePeso = new("Segoe UI", 7.8F, FontStyle.Bold);
+            using Brush fondoEtiqueta = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+
+            // 1. Dibujar aristas normales primero y óptimas encima
+            for (int pasoOptimo = 0; pasoOptimo < 2; pasoOptimo++)
+            {
+                bool dibujarSoloOptimas = pasoOptimo == 1;
+
+                for (int i = 0; i < aristas.Length; i++)
+                {
+                    AristaVial a = aristas[i];
+                    bool esOptima = EsAristaEnRutaOptima(a);
+                    if (esOptima != dibujarSoloOptimas)
+                        continue;
+
+                    int idxOrig = _ruteoService.Grafo.BuscarIndiceVertice(a.OrigenId);
+                    int idxDest = _ruteoService.Grafo.BuscarIndiceVertice(a.DestinoId);
+                    if (idxOrig < 0 || idxDest < 0)
+                        continue;
+
+                    PointF p1 = posiciones[idxOrig];
+                    PointF p2 = posiciones[idxDest];
+
+                    float dx = p2.X - p1.X;
+                    float dy = p2.Y - p1.Y;
+                    float dist = MathF.Sqrt(dx * dx + dy * dy);
+                    if (dist < 1f)
+                        continue;
+
+                    float radio = 22f;
+                    PointF inicio = new(p1.X + (dx / dist) * radio, p1.Y + (dy / dist) * radio);
+                    PointF fin = new(p2.X - (dx / dist) * (radio + 3f), p2.Y - (dy / dist) * (radio + 3f));
+
+                    // Desplazamiento perpendicular ligero para distinguir aristas opuestas
+                    float perpX = -dy / dist * 7f;
+                    float perpY = dx / dist * 7f;
+                    inicio = new PointF(inicio.X + perpX, inicio.Y + perpY);
+                    fin = new PointF(fin.X + perpX, fin.Y + perpY);
+
+                    g.DrawLine(esOptima ? penOptimo : penNormal, inicio, fin);
+
+                    string etiqueta = criterioActivo switch
+                    {
+                        CriterioOptimizacionRuta.DistanciaKm => $"{a.DistanciaKm:F0}km",
+                        CriterioOptimizacionRuta.TiempoMinutos => $"{a.TiempoMinutos:F0}m",
+                        CriterioOptimizacionRuta.Costo => $"${a.Costo:F0}",
+                        _ => $"{a.DistanciaKm:F0}"
+                    };
+
+                    PointF medio = new((inicio.X + fin.X) / 2f, (inicio.Y + fin.Y) / 2f);
+                    SizeF tam = g.MeasureString(etiqueta, fuentePeso);
+                    g.FillRectangle(fondoEtiqueta, medio.X - tam.Width / 2f, medio.Y - tam.Height / 2f, tam.Width, tam.Height);
+
+                    using Brush brushPeso = new SolidBrush(esOptima ? EstilosUI.ColorSecundario : EstilosUI.ColorTextoSecundario);
+                    g.DrawString(etiqueta, fuentePeso, brushPeso, medio.X - tam.Width / 2f, medio.Y - tam.Height / 2f);
+                }
+            }
+
+            // 2. Dibujar nodos con insignia de tipo interna y etiqueta completa debajo
+            using Font fuenteInsignia = new("Segoe UI", 8F, FontStyle.Bold);
+            using Font fuenteIdNodo = new("Segoe UI", 8F, FontStyle.Bold);
+            using Pen bordeNormal = new(Color.White, 2f);
+            using Pen bordeOptimo = new(Color.FromArgb(245, 158, 11), 3f);
+            using Brush fondoId = new SolidBrush(Color.FromArgb(242, 255, 255, 255));
+            using Pen bordeId = new(Color.FromArgb(203, 213, 225), 1f);
+
+            for (int i = 0; i < nodos.Length; i++)
+            {
+                NodoDistribucion nodo = nodos[i];
+                PointF centro = posiciones[i];
+                float r = 18f;
+                RectangleF rect = new(centro.X - r, centro.Y - r, r * 2, r * 2);
+
+                bool enRuta = EsNodoEnRutaOptima(nodo.Id);
+                Color colorRelleno = nodo.Tipo switch
+                {
+                    TipoNodoLogistico.AlmacenCentral => EstilosUI.ColorPrimario,
+                    TipoNodoLogistico.CentroAcopio => Color.FromArgb(14, 116, 144),
+                    _ => Color.FromArgb(71, 85, 105)
+                };
+
+                if (enRuta)
+                    colorRelleno = EstilosUI.ColorSecundario;
+
+                using Brush relleno = new SolidBrush(colorRelleno);
+                g.FillEllipse(relleno, rect);
+                g.DrawEllipse(enRuta ? bordeOptimo : bordeNormal, rect);
+
+                string insignia = nodo.Tipo switch
+                {
+                    TipoNodoLogistico.AlmacenCentral => "ALM",
+                    TipoNodoLogistico.CentroAcopio => "ACO",
+                    _ => "DOM"
+                };
+                SizeF tamInsignia = g.MeasureString(insignia, fuenteInsignia);
+                g.DrawString(
+                    insignia,
+                    fuenteInsignia,
+                    Brushes.White,
+                    centro.X - tamInsignia.Width / 2f,
+                    centro.Y - tamInsignia.Height / 2f);
+
+                // Etiqueta completa del ID debajo del círculo para lectura clara sin recortes
+                SizeF tamId = g.MeasureString(nodo.Id, fuenteIdNodo);
+                float labelX = Math.Clamp(centro.X - tamId.Width / 2f, 4f, ancho - tamId.Width - 6f);
+                float labelY = Math.Min(centro.Y + r + 3f, alto - tamId.Height - 4f);
+                RectangleF rectEtiqueta = new(labelX - 3f, labelY - 1f, tamId.Width + 6f, tamId.Height + 2f);
+
+                g.FillRectangle(fondoId, rectEtiqueta);
+                g.DrawRectangle(bordeId, rectEtiqueta.X, rectEtiqueta.Y, rectEtiqueta.Width, rectEtiqueta.Height);
+                using Brush brushId = new SolidBrush(enRuta ? EstilosUI.ColorSecundario : EstilosUI.ColorTextoPrincipal);
+                g.DrawString(nodo.Id, fuenteIdNodo, brushId, labelX, labelY);
+            }
+
+            // 3. Leyenda compacta
+            using Font fuenteLeyenda = new("Segoe UI", 8F, FontStyle.Regular);
+            g.DrawString(
+                "Azul: Almacén | Cian: Acopio | Gris: Domicilio | Verde: Ruta Óptima",
+                fuenteLeyenda,
+                Brushes.DimGray,
+                10,
+                8);
+        }
+
+        private static PointF[] CalcularPosicionesNodos(int total, int ancho, int alto)
+        {
+            PointF[] puntos = new PointF[total];
+            float cx = ancho / 2f;
+            float cy = (alto + 12f) / 2f;
+            float rx = Math.Max(65f, ancho / 2f - 72f);
+            float ry = Math.Max(45f, alto / 2f - 54f);
+
+            for (int i = 0; i < total; i++)
+            {
+                double angulo = -Math.PI / 2.0 + (2.0 * Math.PI * i) / total;
+                puntos[i] = new PointF(
+                    cx + (float)(rx * Math.Cos(angulo)),
+                    cy + (float)(ry * Math.Sin(angulo)));
+            }
+
+            return puntos;
+        }
+
+        private bool EsNodoEnRutaOptima(string idNodo)
+        {
+            if (_ultimaRutaCalculada is null || !_ultimaRutaCalculada.RutaEncontrada)
+                return false;
+
+            NodoDistribucion[] seq = _ultimaRutaCalculada.SecuenciaNodos;
+            for (int i = 0; i < seq.Length; i++)
+            {
+                if (string.Equals(seq[i].Id, idNodo, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool EsAristaEnRutaOptima(AristaVial arista)
+        {
+            if (_ultimaRutaCalculada is null || !_ultimaRutaCalculada.RutaEncontrada)
+                return false;
+
+            AristaVial[] tramos = _ultimaRutaCalculada.TramosRuta;
+            for (int i = 0; i < tramos.Length; i++)
+            {
+                if (string.Equals(tramos[i].OrigenId, arista.OrigenId, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(tramos[i].DestinoId, arista.DestinoId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void RegistrarEventoRuteo(string mensaje)
+        {
+            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
+            _txtBitacoraRuteo.AppendText(linea);
         }
 
         #endregion
