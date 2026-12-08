@@ -19,6 +19,7 @@ namespace SistemaLogisticoWinForms
         private readonly IDespachoService _despachoService;
         private readonly IIndexacionService _indexacionService;
         private readonly IRuteoService _ruteoService;
+        private readonly IBenchmarkOrdenamientoService _benchmarkService;
 
         private TabControl _tabControlPrincipal = null!;
 
@@ -97,6 +98,16 @@ namespace SistemaLogisticoWinForms
         private TextBox _txtBitacoraRuteo = null!;
         private ResultadoRutaOptima? _ultimaRutaCalculada;
 
+        // Controles de la pestaña 5: Ordenamiento y Benchmarks
+        private ComboBox _cmbTamanoBenchmark = null!;
+        private ComboBox _cmbEscenarioBenchmark = null!;
+        private ComboBox _cmbCriterioOrdenamiento = null!;
+        private CheckBox _chkContrasteCuadratico = null!;
+        private DataGridView _dgvResultadosBenchmark = null!;
+        private Label _lblResumenMuestra = null!;
+        private DataGridView _dgvMuestraOrdenada = null!;
+        private TextBox _txtBitacoraBenchmarks = null!;
+
         /// <summary>
         /// Inicializa una nueva instancia de <see cref="Form1"/>.
         /// </summary>
@@ -109,6 +120,7 @@ namespace SistemaLogisticoWinForms
             _despachoService = new ServicioDespacho();
             _indexacionService = new ServicioIndexacionBusqueda();
             _ruteoService = new ServicioRuteoDijkstra();
+            _benchmarkService = new ServicioBenchmarkOrdenamiento();
 
             InicializarInterfazBase();
             AutocompletarCamposDemo();
@@ -120,6 +132,7 @@ namespace SistemaLogisticoWinForms
             RegistrarEventoDespacho("Módulo de Despacho y Auditoría listo. Flota base: 3 vehículos cargados.");
             RegistrarEventoCatalogo("TablaHashPaquetes(Cubetas=17, Umbral=0.75) y Catálogo Secuencial listos.");
             RegistrarEventoRuteo($"Red logística inicial cargada ({_ruteoService.Grafo.CantidadNodos} nodos, {_ruteoService.Grafo.CantidadAristas} aristas).");
+            RegistrarEventoBenchmarks("Módulo de Ordenamiento (QuickSort Mediana de 3 vs InsertionSort O(n²)) listo.");
         }
 
         private void InicializarInterfazBase()
@@ -167,13 +180,14 @@ namespace SistemaLogisticoWinForms
             TabPage tabDespacho = new("2. Despacho y Auditoría") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabCatalogo = new("3. Catálogo e Índice") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabRed = new("4. Red Logística y Ruteo") { BackColor = EstilosUI.ColorFondoPrincipal };
-            TabPage tabBenchmarks = CrearPestanaEnConstruccion("5. Ordenamiento y Benchmarks", "Módulo de QuickSort, MergeSort, HeapSort y métricas de rendimiento — Próxima fase.");
+            TabPage tabBenchmarks = new("5. Ordenamiento y Benchmarks") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabPruebas = CrearPestanaEnConstruccion("6. Pruebas y Casos Borde", "Módulo de validación de casos límite y estrés de TDAs — Próxima fase.");
 
             ConstruirPestanaRecepcion(tabRecepcion);
             ConstruirPestanaDespacho(tabDespacho);
             ConstruirPestanaCatalogo(tabCatalogo);
             ConstruirPestanaRedLogistica(tabRed);
+            ConstruirPestanaBenchmarks(tabBenchmarks);
 
             _tabControlPrincipal.SelectedIndexChanged += (_, _) =>
             {
@@ -2701,6 +2715,469 @@ namespace SistemaLogisticoWinForms
         {
             string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
             _txtBitacoraRuteo.AppendText(linea);
+        }
+
+        #endregion
+
+        #region Pestaña 5: Ordenamiento y Benchmarks
+
+        private void ConstruirPestanaBenchmarks(TabPage tab)
+        {
+            tab.Padding = new Padding(12);
+
+            TableLayoutPanel layoutPrincipal = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Panel panelIzquierdo = ConstruirPanelControlBenchmarks();
+            Panel panelDerecho = ConstruirPanelVisualizacionBenchmarks();
+
+            layoutPrincipal.Controls.Add(panelIzquierdo, 0, 0);
+            layoutPrincipal.Controls.Add(panelDerecho, 1, 0);
+            tab.Controls.Add(layoutPrincipal);
+        }
+
+        private Panel ConstruirPanelControlBenchmarks()
+        {
+            Panel contenedor = new()
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 0, 10, 0)
+            };
+
+            TableLayoutPanel pilaVertical = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 335F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            // 1. Configuración y Acciones de Benchmark
+            GroupBox grpConfig = new()
+            {
+                Text = "Configuración de Ordenamiento (QuickSort vs. InsertionSort)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layoutConfig = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            layoutConfig.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutConfig.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            TableLayoutPanel tblCampos = new()
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                ColumnCount = 2,
+                RowCount = 4
+            };
+            tblCampos.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblCampos.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+
+            _cmbTamanoBenchmark = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbTamanoBenchmark.Items.Add("10,000 registros");
+            _cmbTamanoBenchmark.Items.Add("50,000 registros");
+            _cmbTamanoBenchmark.Items.Add("100,000 registros");
+            _cmbTamanoBenchmark.Items.Add("Pedidos actuales (Almacén)");
+            _cmbTamanoBenchmark.SelectedIndex = 0;
+
+            _cmbEscenarioBenchmark = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbEscenarioBenchmark.Items.Add(EscenarioDatosBenchmark.Aleatorio);
+            _cmbEscenarioBenchmark.Items.Add(EscenarioDatosBenchmark.YaOrdenado);
+            _cmbEscenarioBenchmark.Items.Add(EscenarioDatosBenchmark.Inverso);
+            _cmbEscenarioBenchmark.SelectedIndex = 0;
+
+            _cmbCriterioOrdenamiento = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
+            _cmbCriterioOrdenamiento.Items.Add("PesoKg (Ascendente)");
+            _cmbCriterioOrdenamiento.Items.Add("PesoKg (Descendente)");
+            _cmbCriterioOrdenamiento.Items.Add("Prioridad (Express primero)");
+            _cmbCriterioOrdenamiento.Items.Add("Número de Guía");
+            _cmbCriterioOrdenamiento.Items.Add("Código Postal Destino");
+            _cmbCriterioOrdenamiento.SelectedIndex = 0;
+
+            _chkContrasteCuadratico = new CheckBox
+            {
+                Text = "Incluir contraste InsertionSort O(n²) (acotado a 10k)",
+                Checked = true,
+                AutoSize = true,
+                Font = EstilosUI.FuenteNormal,
+                Margin = new Padding(6, 4, 2, 2)
+            };
+
+            AgregarFilaFormulario(tblCampos, 0, "Tamaño de Lote:", _cmbTamanoBenchmark);
+            AgregarFilaFormulario(tblCampos, 1, "Escenario Datos:", _cmbEscenarioBenchmark);
+            AgregarFilaFormulario(tblCampos, 2, "Criterio:", _cmbCriterioOrdenamiento);
+            tblCampos.Controls.Add(_chkContrasteCuadratico, 0, 3);
+            tblCampos.SetColumnSpan(_chkContrasteCuadratico, 2);
+
+            TableLayoutPanel tblBotones = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                Padding = new Padding(0, 8, 0, 0)
+            };
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+
+            Button btnEjecutar = new() { Text = "Ejecutar Benchmark", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnEjecutar, EstilosUI.ColorPrimario);
+            btnEjecutar.Click += BtnEjecutarBenchmark_Click;
+
+            Button btnBateria = new() { Text = "Ejecutar Batería Completa (10k / 50k / 100k)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnBateria, EstilosUI.ColorSecundario);
+            btnBateria.Click += BtnBateriaCompleta_Click;
+
+            Button btnOrdenarMuestra = new() { Text = "Ordenar Lote Visible (Ver Muestra)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnOrdenarMuestra, EstilosUI.ColorAdvertencia);
+            btnOrdenarMuestra.Click += BtnOrdenarLoteVisible_Click;
+
+            Button btnLimpiarBench = new() { Text = "Limpiar Resultados", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnLimpiarBench, EstilosUI.ColorPeligro);
+            btnLimpiarBench.Click += BtnLimpiarBenchmarks_Click;
+
+            tblBotones.Controls.Add(btnEjecutar, 0, 0);
+            tblBotones.Controls.Add(btnBateria, 0, 1);
+            tblBotones.Controls.Add(btnOrdenarMuestra, 0, 2);
+            tblBotones.Controls.Add(btnLimpiarBench, 0, 3);
+
+            layoutConfig.Controls.Add(tblCampos, 0, 0);
+            layoutConfig.Controls.Add(tblBotones, 0, 1);
+            grpConfig.Controls.Add(layoutConfig);
+
+            // 2. Bitácora de Benchmarks
+            GroupBox grpBitacora = new()
+            {
+                Text = "Bitácora de Ejecución y Métricas",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            _txtBitacoraBenchmarks = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = EstilosUI.FuenteMonoespaciada,
+                BackColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.FromArgb(226, 232, 240)
+            };
+            grpBitacora.Controls.Add(_txtBitacoraBenchmarks);
+
+            pilaVertical.Controls.Add(grpConfig, 0, 0);
+            pilaVertical.Controls.Add(grpBitacora, 0, 1);
+            contenedor.Controls.Add(pilaVertical);
+
+            return contenedor;
+        }
+
+        private Panel ConstruirPanelVisualizacionBenchmarks()
+        {
+            Panel contenedor = new() { Dock = DockStyle.Fill };
+
+            TableLayoutPanel layoutDerecho = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            // 1. Tabla de Resultados de Benchmarks
+            GroupBox grpResultados = new()
+            {
+                Text = "Resultados Empíricos de Benchmarks (Stopwatch y Memoria Administrada)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            _dgvResultadosBenchmark = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvResultadosBenchmark);
+            _dgvResultadosBenchmark.Columns.Add("Algoritmo", "Algoritmo");
+            _dgvResultadosBenchmark.Columns.Add("N", "N");
+            _dgvResultadosBenchmark.Columns.Add("Escenario", "Escenario");
+            _dgvResultadosBenchmark.Columns.Add("Criterio", "Criterio");
+            _dgvResultadosBenchmark.Columns.Add("TiempoMs", "Tiempo (ms)");
+            _dgvResultadosBenchmark.Columns.Add("Comparaciones", "Comparaciones");
+            _dgvResultadosBenchmark.Columns.Add("Intercambios", "Intercambios");
+            _dgvResultadosBenchmark.Columns.Add("Memoria", "Mem. (KB)");
+            _dgvResultadosBenchmark.Columns.Add("Estado", "Estado");
+
+            _dgvResultadosBenchmark.Columns["Algoritmo"]!.FillWeight = 135;
+            _dgvResultadosBenchmark.Columns["N"]!.FillWeight = 60;
+            _dgvResultadosBenchmark.Columns["TiempoMs"]!.FillWeight = 75;
+            _dgvResultadosBenchmark.Columns["Memoria"]!.FillWeight = 65;
+            grpResultados.Controls.Add(_dgvResultadosBenchmark);
+
+            // 2. Muestra Ordenada
+            GroupBox grpMuestra = new()
+            {
+                Text = "Muestra de Lote Ordenado (Primeros 200 Registros)",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layoutMuestra = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layoutMuestra.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutMuestra.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _lblResumenMuestra = new Label
+            {
+                AutoSize = true,
+                Font = EstilosUI.FuenteNormal,
+                ForeColor = EstilosUI.ColorTextoSecundario,
+                Text = "Presione 'Ordenar Lote Visible' para inspeccionar el resultado ordenado.",
+                Margin = new Padding(0, 2, 0, 6)
+            };
+
+            _dgvMuestraOrdenada = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvMuestraOrdenada);
+            _dgvMuestraOrdenada.Columns.Add("Pos", "Pos.");
+            _dgvMuestraOrdenada.Columns.Add("IdPedido", "ID Pedido");
+            _dgvMuestraOrdenada.Columns.Add("Guia", "Núm. Guía");
+            _dgvMuestraOrdenada.Columns.Add("Peso", "Peso (kg)");
+            _dgvMuestraOrdenada.Columns.Add("Prioridad", "Prioridad");
+            _dgvMuestraOrdenada.Columns.Add("CP", "CP Destino");
+            _dgvMuestraOrdenada.Columns.Add("Estado", "Estado");
+            _dgvMuestraOrdenada.Columns["Pos"]!.FillWeight = 45;
+            _dgvMuestraOrdenada.Columns["Peso"]!.FillWeight = 65;
+
+            layoutMuestra.Controls.Add(_lblResumenMuestra, 0, 0);
+            layoutMuestra.Controls.Add(_dgvMuestraOrdenada, 0, 1);
+            grpMuestra.Controls.Add(layoutMuestra);
+
+            layoutDerecho.Controls.Add(grpResultados, 0, 0);
+            layoutDerecho.Controls.Add(grpMuestra, 0, 1);
+            contenedor.Controls.Add(layoutDerecho);
+
+            return contenedor;
+        }
+
+        private void BtnEjecutarBenchmark_Click(object? sender, EventArgs e)
+        {
+            CriterioOrdenamiento criterio = ObtenerCriterioOrdenamientoSeleccionado();
+            EscenarioDatosBenchmark escenario = _cmbEscenarioBenchmark.SelectedItem is EscenarioDatosBenchmark esc
+                ? esc
+                : EscenarioDatosBenchmark.Aleatorio;
+
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+
+                if (_cmbTamanoBenchmark.SelectedIndex == 3)
+                {
+                    Pedido[] ordenados = _benchmarkService.OrdenarLote(
+                        0,
+                        escenario,
+                        criterio,
+                        _recepcionService.AlmacenDinamico,
+                        out ResultadoBenchmarkOrdenamiento res);
+
+                    MostrarMuestraOrdenada(ordenados, res);
+                    ActualizarTablaBenchmarks();
+                    RegistrarEventoBenchmarks(
+                        $"[ALMACÉN ACTUAL N={res.TamanoN}] QuickSort={res.TiempoMs:F3} ms | {res.Comparaciones:N0} comp | {res.Intercambios:N0} swaps.");
+                    return;
+                }
+
+                int tamano = ObtenerTamanoBenchmarkSeleccionado();
+                ResultadoBenchmarkOrdenamiento[] resultados = _benchmarkService.EjecutarBenchmark(
+                    tamano,
+                    escenario,
+                    criterio,
+                    _chkContrasteCuadratico.Checked);
+
+                ActualizarTablaBenchmarks();
+                for (int i = 0; i < resultados.Length; i++)
+                {
+                    ResultadoBenchmarkOrdenamiento r = resultados[i];
+                    RegistrarEventoBenchmarks(
+                        $"[{r.Algoritmo}] N={r.TamanoN:N0} | {r.Escenario} | {r.TiempoMs:F2} ms | " +
+                        $"{r.Comparaciones:N0} comp | {r.Intercambios:N0} swaps | {r.Estado}");
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                RegistrarEventoBenchmarks($"[AVISO] {ex.Message}");
+                MessageBox.Show(ex.Message, "Lote no disponible", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
+        }
+
+        private void BtnBateriaCompleta_Click(object? sender, EventArgs e)
+        {
+            CriterioOrdenamiento criterio = ObtenerCriterioOrdenamientoSeleccionado();
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                RegistrarEventoBenchmarks($"[BATERÍA INICIADA] Ejecutando 10k, 50k y 100k en Aleatorio, YaOrdenado e Inverso ({criterio})...");
+
+                ResultadoBenchmarkOrdenamiento[] resultados = _benchmarkService.EjecutarBateriaCompleta(
+                    criterio,
+                    _chkContrasteCuadratico.Checked);
+
+                ActualizarTablaBenchmarks();
+                RegistrarEventoBenchmarks($"[BATERÍA COMPLETADA] {resultados.Length} corrida(s) registradas.");
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
+        }
+
+        private void BtnOrdenarLoteVisible_Click(object? sender, EventArgs e)
+        {
+            CriterioOrdenamiento criterio = ObtenerCriterioOrdenamientoSeleccionado();
+            EscenarioDatosBenchmark escenario = _cmbEscenarioBenchmark.SelectedItem is EscenarioDatosBenchmark esc
+                ? esc
+                : EscenarioDatosBenchmark.Aleatorio;
+
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                bool usarAlmacen = _cmbTamanoBenchmark.SelectedIndex == 3;
+                int tamano = usarAlmacen ? 0 : ObtenerTamanoBenchmarkSeleccionado();
+
+                Pedido[] ordenados = _benchmarkService.OrdenarLote(
+                    tamano,
+                    escenario,
+                    criterio,
+                    usarAlmacen ? _recepcionService.AlmacenDinamico : null,
+                    out ResultadoBenchmarkOrdenamiento res);
+
+                MostrarMuestraOrdenada(ordenados, res);
+                ActualizarTablaBenchmarks();
+                RegistrarEventoBenchmarks(
+                    $"[MUESTRA ORDENADA] {res.TamanoN:N0} registros por {criterio} en {res.TiempoMs:F2} ms ({res.Estado}).");
+            }
+            catch (InvalidOperationException ex)
+            {
+                RegistrarEventoBenchmarks($"[AVISO] {ex.Message}");
+                MessageBox.Show(ex.Message, "Almacén vacío", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
+        }
+
+        private void BtnLimpiarBenchmarks_Click(object? sender, EventArgs e)
+        {
+            _benchmarkService.LimpiarHistorial();
+            _dgvResultadosBenchmark.Rows.Clear();
+            _dgvMuestraOrdenada.Rows.Clear();
+            _lblResumenMuestra.Text = "Resultados limpiados.";
+            RegistrarEventoBenchmarks("[LIMPIEZA] Historial de benchmarks limpiado.");
+        }
+
+        private int ObtenerTamanoBenchmarkSeleccionado() =>
+            _cmbTamanoBenchmark.SelectedIndex switch
+            {
+                1 => 50000,
+                2 => 100000,
+                _ => 10000
+            };
+
+        private CriterioOrdenamiento ObtenerCriterioOrdenamientoSeleccionado() =>
+            _cmbCriterioOrdenamiento.SelectedIndex switch
+            {
+                1 => CriterioOrdenamiento.PesoDescendente,
+                2 => CriterioOrdenamiento.PrioridadExpressPrimero,
+                3 => CriterioOrdenamiento.NumeroGuia,
+                4 => CriterioOrdenamiento.CodigoPostalDestino,
+                _ => CriterioOrdenamiento.PesoAscendente
+            };
+
+        private void ActualizarTablaBenchmarks()
+        {
+            var historial = _benchmarkService.HistorialResultados;
+            _dgvResultadosBenchmark.SuspendLayout();
+            _dgvResultadosBenchmark.Rows.Clear();
+
+            for (int i = historial.Cantidad - 1; i >= 0; i--)
+            {
+                ResultadoBenchmarkOrdenamiento r = historial[i];
+                _dgvResultadosBenchmark.Rows.Add(
+                    r.Algoritmo,
+                    r.TamanoN.ToString("N0"),
+                    r.Escenario.ToString(),
+                    r.Criterio.ToString(),
+                    r.TiempoMs.ToString("F3"),
+                    r.Comparaciones.ToString("N0"),
+                    r.Intercambios.ToString("N0"),
+                    (r.MemoriaAproximadaBytes / 1024.0).ToString("F1"),
+                    r.Estado);
+            }
+
+            _dgvResultadosBenchmark.ResumeLayout();
+        }
+
+        private void MostrarMuestraOrdenada(Pedido[] ordenados, ResultadoBenchmarkOrdenamiento res)
+        {
+            int limite = Math.Min(200, ordenados.Length);
+            _lblResumenMuestra.Text =
+                $"Mostrando {limite} de {ordenados.Length:N0} registros | Criterio: {res.Criterio} | " +
+                $"Tiempo: {res.TiempoMs:F3} ms | {res.Estado}";
+
+            _dgvMuestraOrdenada.SuspendLayout();
+            _dgvMuestraOrdenada.Rows.Clear();
+
+            for (int i = 0; i < limite; i++)
+            {
+                Pedido p = ordenados[i];
+                _dgvMuestraOrdenada.Rows.Add(
+                    i + 1,
+                    p.IdPedido,
+                    p.Paquete.NumeroGuia,
+                    p.Paquete.PesoKg.ToString("F2"),
+                    p.Paquete.Prioridad.ToString(),
+                    p.Paquete.CodigoPostalDestino,
+                    p.Paquete.Estado.ToString());
+            }
+
+            _dgvMuestraOrdenada.ResumeLayout();
+        }
+
+        private void RegistrarEventoBenchmarks(string mensaje)
+        {
+            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
+            _txtBitacoraBenchmarks.AppendText(linea);
         }
 
         #endregion
