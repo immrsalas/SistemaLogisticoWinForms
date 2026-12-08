@@ -20,6 +20,7 @@ namespace SistemaLogisticoWinForms
         private readonly IIndexacionService _indexacionService;
         private readonly IRuteoService _ruteoService;
         private readonly IBenchmarkOrdenamientoService _benchmarkService;
+        private readonly SuitePruebasSistema _suitePruebas;
 
         private TabControl _tabControlPrincipal = null!;
 
@@ -108,6 +109,11 @@ namespace SistemaLogisticoWinForms
         private DataGridView _dgvMuestraOrdenada = null!;
         private TextBox _txtBitacoraBenchmarks = null!;
 
+        // Controles de la pestaña 6: Pruebas y Casos Borde
+        private Label _lblResumenPruebas = null!;
+        private DataGridView _dgvResultadosPruebas = null!;
+        private TextBox _txtBitacoraPruebas = null!;
+
         /// <summary>
         /// Inicializa una nueva instancia de <see cref="Form1"/>.
         /// </summary>
@@ -121,6 +127,7 @@ namespace SistemaLogisticoWinForms
             _indexacionService = new ServicioIndexacionBusqueda();
             _ruteoService = new ServicioRuteoDijkstra();
             _benchmarkService = new ServicioBenchmarkOrdenamiento();
+            _suitePruebas = new SuitePruebasSistema();
 
             InicializarInterfazBase();
             AutocompletarCamposDemo();
@@ -133,6 +140,7 @@ namespace SistemaLogisticoWinForms
             RegistrarEventoCatalogo("TablaHashPaquetes(Cubetas=17, Umbral=0.75) y Catálogo Secuencial listos.");
             RegistrarEventoRuteo($"Red logística inicial cargada ({_ruteoService.Grafo.CantidadNodos} nodos, {_ruteoService.Grafo.CantidadAristas} aristas).");
             RegistrarEventoBenchmarks("Módulo de Ordenamiento (QuickSort Mediana de 3 vs InsertionSort O(n²)) listo.");
+            RegistrarEventoPruebas("Suite de Pruebas y Casos Borde lista para ejecutarse.");
         }
 
         private void InicializarInterfazBase()
@@ -181,13 +189,14 @@ namespace SistemaLogisticoWinForms
             TabPage tabCatalogo = new("3. Catálogo e Índice") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabRed = new("4. Red Logística y Ruteo") { BackColor = EstilosUI.ColorFondoPrincipal };
             TabPage tabBenchmarks = new("5. Ordenamiento y Benchmarks") { BackColor = EstilosUI.ColorFondoPrincipal };
-            TabPage tabPruebas = CrearPestanaEnConstruccion("6. Pruebas y Casos Borde", "Módulo de validación de casos límite y estrés de TDAs — Próxima fase.");
+            TabPage tabPruebas = new("6. Pruebas y Casos Borde") { BackColor = EstilosUI.ColorFondoPrincipal };
 
             ConstruirPestanaRecepcion(tabRecepcion);
             ConstruirPestanaDespacho(tabDespacho);
             ConstruirPestanaCatalogo(tabCatalogo);
             ConstruirPestanaRedLogistica(tabRed);
             ConstruirPestanaBenchmarks(tabBenchmarks);
+            ConstruirPestanaPruebas(tabPruebas);
 
             _tabControlPrincipal.SelectedIndexChanged += (_, _) =>
             {
@@ -3178,6 +3187,240 @@ namespace SistemaLogisticoWinForms
         {
             string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
             _txtBitacoraBenchmarks.AppendText(linea);
+        }
+
+        #endregion
+
+        #region Pestaña 6: Pruebas y Casos Borde
+
+        private void ConstruirPestanaPruebas(TabPage tab)
+        {
+            tab.Padding = new Padding(12);
+
+            TableLayoutPanel layoutPrincipal = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Panel panelIzquierdo = ConstruirPanelControlPruebas();
+            Panel panelDerecho = ConstruirPanelVisualizacionPruebas();
+
+            layoutPrincipal.Controls.Add(panelIzquierdo, 0, 0);
+            layoutPrincipal.Controls.Add(panelDerecho, 1, 0);
+            tab.Controls.Add(layoutPrincipal);
+        }
+
+        private Panel ConstruirPanelControlPruebas()
+        {
+            Panel contenedor = new()
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 0, 10, 0)
+            };
+
+            TableLayoutPanel pilaVertical = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 415F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            GroupBox grpAcciones = new()
+            {
+                Text = "Suite de Pruebas Unitarias y Casos Borde",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel tblBotones = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 9
+            };
+            for (int r = 0; r < 9; r++)
+                tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / 9F));
+
+            Button btnTodas = new() { Text = "Ejecutar Todas las Pruebas y Casos Borde", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6) };
+            EstilosUI.EstilizarBoton(btnTodas, EstilosUI.ColorPrimario);
+            btnTodas.Click += (_, _) => MostrarResultadosPruebas("Batería Completa", _suitePruebas.EjecutarTodas());
+
+            Button btnBuffer = new() { Text = "1. Desbordamiento / Subdesbordamiento BufferEstático", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnBuffer, EstilosUI.ColorSecundario);
+            btnBuffer.Click += (_, _) => MostrarResultadosPruebas("BufferEstático", _suitePruebas.ProbarDesbordamientoYSubdesbordamientoBuffer());
+
+            Button btnArreglo = new() { Text = "2. Crecimiento y Eliminación en ArregloDinámico", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnArreglo, EstilosUI.ColorSecundario);
+            btnArreglo.Click += (_, _) => MostrarResultadosPruebas("ArregloDinámico", _suitePruebas.ProbarArregloDinamicoCrecimientoYEliminacion());
+
+            Button btnPilaCola = new() { Text = "3. Pop / Peek en Pila y ColaPrioridad Vacías", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnPilaCola, EstilosUI.ColorSecundario);
+            btnPilaCola.Click += (_, _) => MostrarResultadosPruebas("ColaPrioridad y Pila", _suitePruebas.ProbarPilaYColaPrioridadVaciasYOrden());
+
+            Button btnCapacidad = new() { Text = "4. Exceso de Capacidad Vehículo + Pila Undo", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnCapacidad, EstilosUI.ColorAdvertencia);
+            btnCapacidad.Click += (_, _) => MostrarResultadosPruebas("Flota y Undo", _suitePruebas.ProbarExcesoCapacidadVehiculoYUndo());
+
+            Button btnHash = new() { Text = "5. Guía Duplicada / Inexistente en TablaHash", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnHash, EstilosUI.ColorAdvertencia);
+            btnHash.Click += (_, _) => MostrarResultadosPruebas("TablaHashPaquetes", _suitePruebas.ProbarTablaHashDuplicadosEInexistentes());
+
+            Button btnDijkstra = new() { Text = "6. Ruta a Nodo Aislado / Inexistente (Dijkstra)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnDijkstra, EstilosUI.ColorAdvertencia);
+            btnDijkstra.Click += (_, _) => MostrarResultadosPruebas("GrafoLogistico y Dijkstra", _suitePruebas.ProbarGrafoYRutaInalcanzableOInexistente());
+
+            Button btnQuickSort = new() { Text = "7. QuickSort Arreglo Vacío / 1 Elemento / Null", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnQuickSort, EstilosUI.ColorTextoSecundario);
+            btnQuickSort.Click += (_, _) => MostrarResultadosPruebas("Ordenamiento QuickSort", _suitePruebas.ProbarQuickSortCasosBordeYOrden());
+
+            Button btnEntidades = new() { Text = "8. Validaciones Defensivas de Entidades", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            EstilosUI.EstilizarBoton(btnEntidades, EstilosUI.ColorTextoSecundario);
+            btnEntidades.Click += (_, _) => MostrarResultadosPruebas("Dominio y Entidades", _suitePruebas.ProbarValidacionesEntidadesDominio());
+
+            tblBotones.Controls.Add(btnTodas, 0, 0);
+            tblBotones.Controls.Add(btnBuffer, 0, 1);
+            tblBotones.Controls.Add(btnArreglo, 0, 2);
+            tblBotones.Controls.Add(btnPilaCola, 0, 3);
+            tblBotones.Controls.Add(btnCapacidad, 0, 4);
+            tblBotones.Controls.Add(btnHash, 0, 5);
+            tblBotones.Controls.Add(btnDijkstra, 0, 6);
+            tblBotones.Controls.Add(btnQuickSort, 0, 7);
+            tblBotones.Controls.Add(btnEntidades, 0, 8);
+            grpAcciones.Controls.Add(tblBotones);
+
+            GroupBox grpBitacora = new()
+            {
+                Text = "Bitácora de Pruebas y Diagnóstico",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(8)
+            };
+
+            _txtBitacoraPruebas = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = EstilosUI.FuenteMonoespaciada,
+                BackColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.FromArgb(226, 232, 240)
+            };
+            grpBitacora.Controls.Add(_txtBitacoraPruebas);
+
+            pilaVertical.Controls.Add(grpAcciones, 0, 0);
+            pilaVertical.Controls.Add(grpBitacora, 0, 1);
+            contenedor.Controls.Add(pilaVertical);
+
+            return contenedor;
+        }
+
+        private Panel ConstruirPanelVisualizacionPruebas()
+        {
+            Panel contenedor = new() { Dock = DockStyle.Fill };
+
+            GroupBox grpResultados = new()
+            {
+                Text = "Resultados de Verificación (PASS / FAIL) y Casos Borde",
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoPrincipal,
+                BackColor = EstilosUI.ColorPanel,
+                Padding = new Padding(10)
+            };
+
+            TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _lblResumenPruebas = new Label
+            {
+                AutoSize = true,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoSecundario,
+                Text = "Presione 'Ejecutar Todas las Pruebas y Casos Borde' para validar todos los módulos.",
+                Margin = new Padding(0, 2, 0, 8)
+            };
+
+            _dgvResultadosPruebas = new DataGridView { Dock = DockStyle.Fill };
+            EstilosUI.ConfigurarGrid(_dgvResultadosPruebas);
+            _dgvResultadosPruebas.Columns.Add("Estado", "Estado");
+            _dgvResultadosPruebas.Columns.Add("Categoria", "Categoría");
+            _dgvResultadosPruebas.Columns.Add("Prueba", "Prueba");
+            _dgvResultadosPruebas.Columns.Add("Duracion", "Duración (ms)");
+            _dgvResultadosPruebas.Columns.Add("Detalle", "Detalle");
+
+            _dgvResultadosPruebas.Columns["Estado"]!.FillWeight = 45;
+            _dgvResultadosPruebas.Columns["Categoria"]!.FillWeight = 95;
+            _dgvResultadosPruebas.Columns["Prueba"]!.FillWeight = 145;
+            _dgvResultadosPruebas.Columns["Duracion"]!.FillWeight = 60;
+            _dgvResultadosPruebas.Columns["Detalle"]!.FillWeight = 210;
+
+            layout.Controls.Add(_lblResumenPruebas, 0, 0);
+            layout.Controls.Add(_dgvResultadosPruebas, 0, 1);
+            grpResultados.Controls.Add(layout);
+            contenedor.Controls.Add(grpResultados);
+
+            return contenedor;
+        }
+
+        private void MostrarResultadosPruebas(string nombreEjecucion, ResultadoPruebaSistema[] resultados)
+        {
+            int aprobadas = 0;
+            int fallidas = 0;
+            double tiempoTotal = 0.0;
+
+            _dgvResultadosPruebas.SuspendLayout();
+            _dgvResultadosPruebas.Rows.Clear();
+
+            for (int i = 0; i < resultados.Length; i++)
+            {
+                ResultadoPruebaSistema r = resultados[i];
+                if (r.Paso)
+                    aprobadas++;
+                else
+                    fallidas++;
+
+                tiempoTotal += r.DuracionMs;
+
+                int idxFila = _dgvResultadosPruebas.Rows.Add(
+                    r.EstadoTexto,
+                    r.Categoria,
+                    r.NombrePrueba,
+                    r.DuracionMs.ToString("F3"),
+                    r.Detalle);
+
+                DataGridViewCell celdaEstado = _dgvResultadosPruebas.Rows[idxFila].Cells["Estado"];
+                celdaEstado.Style.Font = EstilosUI.FuenteSubtitulo;
+                celdaEstado.Style.ForeColor = r.Paso ? EstilosUI.ColorSecundario : EstilosUI.ColorPeligro;
+
+                RegistrarEventoPruebas($"[{r.EstadoTexto}] {r.NombrePrueba}: {r.Detalle}");
+            }
+
+            _dgvResultadosPruebas.ResumeLayout();
+
+            _lblResumenPruebas.Text =
+                $"Ejecución '{nombreEjecucion}' — Total: {resultados.Length} | " +
+                $"Aprobadas (PASS): {aprobadas} | Fallidas (FAIL): {fallidas} | Tiempo: {tiempoTotal:F2} ms";
+            _lblResumenPruebas.ForeColor = fallidas == 0 ? EstilosUI.ColorSecundario : EstilosUI.ColorPeligro;
+        }
+
+        private void RegistrarEventoPruebas(string mensaje)
+        {
+            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
+            _txtBitacoraPruebas.AppendText(linea);
         }
 
         #endregion
