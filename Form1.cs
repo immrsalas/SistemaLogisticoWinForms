@@ -1894,7 +1894,7 @@ namespace SistemaLogisticoWinForms
             // 1. Grupo Edición de Red Vial
             GroupBox grpRed = new()
             {
-                Text = "Edición de Red Logística (Nodos, Aristas y Pedidos)",
+                Text = "Red Logística (Nodos, Aristas y Pedidos)",
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
@@ -2766,13 +2766,13 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 1,
                 RowCount = 2
             };
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 335F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 345F));
             pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             // 1. Configuración y Acciones de Benchmark
             GroupBox grpConfig = new()
             {
-                Text = "Configuración de Ordenamiento (QuickSort vs. InsertionSort)",
+                Text = "Configuración de Ordenamiento",
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
@@ -2801,7 +2801,7 @@ namespace SistemaLogisticoWinForms
             tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
             tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
             tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
-            tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            tblCampos.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
 
             _cmbTamanoBenchmark = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 2, 2, 2) };
             _cmbTamanoBenchmark.Items.Add("10,000 registros");
@@ -2826,7 +2826,7 @@ namespace SistemaLogisticoWinForms
 
             _chkContrasteCuadratico = new CheckBox
             {
-                Text = "Incluir contraste InsertionSort O(n²) (acotado a 10k)",
+                Text = "Incluir contraste InsertionSort O(n²) [10k]",
                 Checked = true,
                 AutoSize = true,
                 Font = EstilosUI.FuenteNormal,
@@ -3229,7 +3229,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 1,
                 RowCount = 2
             };
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 415F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 430F));
             pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             GroupBox grpAcciones = new()
@@ -3255,31 +3255,31 @@ namespace SistemaLogisticoWinForms
             EstilosUI.EstilizarBoton(btnTodas, EstilosUI.ColorPrimario);
             btnTodas.Click += (_, _) => MostrarResultadosPruebas("Batería Completa", _suitePruebas.EjecutarTodas());
 
-            Button btnBuffer = new() { Text = "1. Desbordamiento / Subdesbordamiento BufferEstático", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnBuffer = new() { Text = "1. BufferEstático (Overflow / Underflow)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnBuffer, EstilosUI.ColorSecundario);
             btnBuffer.Click += (_, _) => MostrarResultadosPruebas("BufferEstático", _suitePruebas.ProbarDesbordamientoYSubdesbordamientoBuffer());
 
-            Button btnArreglo = new() { Text = "2. Crecimiento y Eliminación en ArregloDinámico", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnArreglo = new() { Text = "2. ArregloDinámico (Crecimiento / Borrado)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnArreglo, EstilosUI.ColorSecundario);
             btnArreglo.Click += (_, _) => MostrarResultadosPruebas("ArregloDinámico", _suitePruebas.ProbarArregloDinamicoCrecimientoYEliminacion());
 
-            Button btnPilaCola = new() { Text = "3. Pop / Peek en Pila y ColaPrioridad Vacías", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnPilaCola = new() { Text = "3. ColaPrioridad y Pila (Vacías / Orden)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnPilaCola, EstilosUI.ColorSecundario);
             btnPilaCola.Click += (_, _) => MostrarResultadosPruebas("ColaPrioridad y Pila", _suitePruebas.ProbarPilaYColaPrioridadVaciasYOrden());
 
-            Button btnCapacidad = new() { Text = "4. Exceso de Capacidad Vehículo + Pila Undo", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnCapacidad = new() { Text = "4. Flota (Sobrepeso) y Pila Undo", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnCapacidad, EstilosUI.ColorAdvertencia);
             btnCapacidad.Click += (_, _) => MostrarResultadosPruebas("Flota y Undo", _suitePruebas.ProbarExcesoCapacidadVehiculoYUndo());
 
-            Button btnHash = new() { Text = "5. Guía Duplicada / Inexistente en TablaHash", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnHash = new() { Text = "5. TablaHash (Duplicados / Inexistentes)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnHash, EstilosUI.ColorAdvertencia);
             btnHash.Click += (_, _) => MostrarResultadosPruebas("TablaHashPaquetes", _suitePruebas.ProbarTablaHashDuplicadosEInexistentes());
 
-            Button btnDijkstra = new() { Text = "6. Ruta a Nodo Aislado / Inexistente (Dijkstra)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnDijkstra = new() { Text = "6. Dijkstra (Nodo Aislado / Inexistente)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnDijkstra, EstilosUI.ColorAdvertencia);
             btnDijkstra.Click += (_, _) => MostrarResultadosPruebas("GrafoLogistico y Dijkstra", _suitePruebas.ProbarGrafoYRutaInalcanzableOInexistente());
 
-            Button btnQuickSort = new() { Text = "7. QuickSort Arreglo Vacío / 1 Elemento / Null", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnQuickSort = new() { Text = "7. QuickSort (Vacío / 1 Elem. / Null)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnQuickSort, EstilosUI.ColorTextoSecundario);
             btnQuickSort.Click += (_, _) => MostrarResultadosPruebas("Ordenamiento QuickSort", _suitePruebas.ProbarQuickSortCasosBordeYOrden());
 
