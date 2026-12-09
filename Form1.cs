@@ -42,10 +42,10 @@ namespace SistemaLogisticoWinForms
         private DataGridView _dgvBuffer = null!;
 
         private Label _lblMetricasArreglo = null!;
+        private Label _lblEstadoArreglo = null!;
         private ProgressBar _pbArreglo = null!;
         private DataGridView _dgvArreglo = null!;
 
-        private TextBox _txtBitacora = null!;
         private int _contadorDemo = 1;
 
         // Controles de la pestaña 2: Despacho y Auditoría
@@ -57,7 +57,6 @@ namespace SistemaLogisticoWinForms
         private DataGridView _dgvFlota = null!;
         private Label _lblMetricasPila = null!;
         private DataGridView _dgvPilaAuditoria = null!;
-        private TextBox _txtBitacoraDespacho = null!;
 
         // Controles de la pestaña 3: Catálogo e Índice
         private TextBox _txtCatalogoGuia = null!;
@@ -73,7 +72,6 @@ namespace SistemaLogisticoWinForms
         private Label _lblAceleracion = null!;
         private Label _lblMetricasTablaHash = null!;
         private DataGridView _dgvCatalogo = null!;
-        private TextBox _txtBitacoraCatalogo = null!;
         private int _contadorCatalogo = 1;
 
         // Controles de la pestaña 4: Red Logística y Ruteo
@@ -96,7 +94,6 @@ namespace SistemaLogisticoWinForms
         private DataGridView _dgvHojaRuta = null!;
         private DataGridView _dgvAristasRed = null!;
         private DataGridView _dgvNodosRed = null!;
-        private TextBox _txtBitacoraRuteo = null!;
         private ResultadoRutaOptima? _ultimaRutaCalculada;
 
         // Controles de la pestaña 5: Ordenamiento y Benchmarks
@@ -107,12 +104,10 @@ namespace SistemaLogisticoWinForms
         private DataGridView _dgvResultadosBenchmark = null!;
         private Label _lblResumenMuestra = null!;
         private DataGridView _dgvMuestraOrdenada = null!;
-        private TextBox _txtBitacoraBenchmarks = null!;
 
         // Controles de la pestaña 6: Pruebas y Casos Borde
         private Label _lblResumenPruebas = null!;
         private DataGridView _dgvResultadosPruebas = null!;
-        private TextBox _txtBitacoraPruebas = null!;
 
         /// <summary>
         /// Inicializa una nueva instancia de <see cref="Form1"/>.
@@ -151,10 +146,23 @@ namespace SistemaLogisticoWinForms
             Panel panelEncabezado = new()
             {
                 Dock = DockStyle.Top,
-                Height = 56,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, 76),
                 BackColor = Color.FromArgb(15, 23, 42),
-                Padding = new Padding(16, 10, 16, 10)
+                Padding = new Padding(16, 10, 16, 14)
             };
+
+            TableLayoutPanel layoutEncabezado = new()
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            layoutEncabezado.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layoutEncabezado.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             Label lblTitulo = new()
             {
@@ -162,7 +170,7 @@ namespace SistemaLogisticoWinForms
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 13F, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(16, 8)
+                Margin = new Padding(0, 0, 0, 3)
             };
 
             Label lblSubtitulo = new()
@@ -171,11 +179,12 @@ namespace SistemaLogisticoWinForms
                 ForeColor = Color.FromArgb(148, 163, 184),
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
                 AutoSize = true,
-                Location = new Point(18, 32)
+                Margin = new Padding(2, 0, 0, 4)
             };
 
-            panelEncabezado.Controls.Add(lblTitulo);
-            panelEncabezado.Controls.Add(lblSubtitulo);
+            layoutEncabezado.Controls.Add(lblTitulo, 0, 0);
+            layoutEncabezado.Controls.Add(lblSubtitulo, 0, 1);
+            panelEncabezado.Controls.Add(layoutEncabezado);
 
             _tabControlPrincipal = new TabControl
             {
@@ -256,7 +265,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 1
             };
-            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 480F));
             layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -281,11 +290,10 @@ namespace SistemaLogisticoWinForms
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 3
+                RowCount = 2
             };
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 405F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 155F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 72F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 28F));
 
             // 1. Grupo Registro
             GroupBox grpRegistro = new()
@@ -295,21 +303,30 @@ namespace SistemaLogisticoWinForms
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
                 BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(10)
+                Padding = new Padding(12, 16, 12, 10)
             };
+
+            TableLayoutPanel layoutRegistro = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            layoutRegistro.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layoutRegistro.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             TableLayoutPanel tblForm = new()
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 10,
-                Padding = new Padding(2)
+                Padding = new Padding(2, 4, 2, 4)
             };
-            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120F));
             tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             for (int r = 0; r < 10; r++)
             {
-                tblForm.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+                tblForm.RowStyles.Add(new RowStyle(SizeType.Percent, 10F));
             }
 
             _txtNombreCliente = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 3, 2, 3) };
@@ -355,8 +372,8 @@ namespace SistemaLogisticoWinForms
 
             TableLayoutPanel panelBotonesForm = new()
             {
-                Dock = DockStyle.Bottom,
-                Height = 44,
+                Dock = DockStyle.Fill,
+                Height = 42,
                 ColumnCount = 2,
                 RowCount = 1,
                 Padding = new Padding(0, 6, 0, 0)
@@ -376,8 +393,9 @@ namespace SistemaLogisticoWinForms
             panelBotonesForm.Controls.Add(btnRegistrar, 0, 0);
             panelBotonesForm.Controls.Add(btnDemo, 1, 0);
 
-            grpRegistro.Controls.Add(tblForm);
-            grpRegistro.Controls.Add(panelBotonesForm);
+            layoutRegistro.Controls.Add(tblForm, 0, 0);
+            layoutRegistro.Controls.Add(panelBotonesForm, 0, 1);
+            grpRegistro.Controls.Add(layoutRegistro);
 
             // 2. Grupo Operaciones TDA
             GroupBox grpOps = new()
@@ -387,7 +405,7 @@ namespace SistemaLogisticoWinForms
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
                 BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
+                Padding = new Padding(10, 14, 10, 10)
             };
 
             TableLayoutPanel tblOps = new()
@@ -402,23 +420,23 @@ namespace SistemaLogisticoWinForms
             tblOps.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
             tblOps.RowStyles.Add(new RowStyle(SizeType.Percent, 33.34F));
 
-            Button btnTransferirUno = new() { Text = "Transferir Siguiente →", Dock = DockStyle.Fill, Margin = new Padding(3) };
+            Button btnTransferirUno = new() { Text = "Transferir Siguiente →", Dock = DockStyle.Fill, Margin = new Padding(5) };
             EstilosUI.EstilizarBoton(btnTransferirUno, EstilosUI.ColorSecundario);
             btnTransferirUno.Click += BtnTransferirUno_Click;
 
-            Button btnTransferirTodo = new() { Text = "Transferir Todo →", Dock = DockStyle.Fill, Margin = new Padding(3) };
+            Button btnTransferirTodo = new() { Text = "Transferir Todo →", Dock = DockStyle.Fill, Margin = new Padding(5) };
             EstilosUI.EstilizarBoton(btnTransferirTodo, EstilosUI.ColorPrimario);
             btnTransferirTodo.Click += BtnTransferirTodo_Click;
 
-            Button btnEliminarArreglo = new() { Text = "Eliminar de Arreglo", Dock = DockStyle.Fill, Margin = new Padding(3) };
+            Button btnEliminarArreglo = new() { Text = "Eliminar de Arreglo", Dock = DockStyle.Fill, Margin = new Padding(5) };
             EstilosUI.EstilizarBoton(btnEliminarArreglo, EstilosUI.ColorAdvertencia);
             btnEliminarArreglo.Click += BtnEliminarArreglo_Click;
 
-            Button btnLimpiarBuffer = new() { Text = "Limpiar Buffer", Dock = DockStyle.Fill, Margin = new Padding(3) };
+            Button btnLimpiarBuffer = new() { Text = "Limpiar Buffer", Dock = DockStyle.Fill, Margin = new Padding(5) };
             EstilosUI.EstilizarBoton(btnLimpiarBuffer, EstilosUI.ColorPeligro);
             btnLimpiarBuffer.Click += BtnLimpiarBuffer_Click;
 
-            Button btnLimpiarArreglo = new() { Text = "Limpiar Arreglo", Dock = DockStyle.Fill, Margin = new Padding(3) };
+            Button btnLimpiarArreglo = new() { Text = "Limpiar Arreglo", Dock = DockStyle.Fill, Margin = new Padding(5) };
             EstilosUI.EstilizarBoton(btnLimpiarArreglo, EstilosUI.ColorPeligro);
             btnLimpiarArreglo.Click += BtnLimpiarArreglo_Click;
 
@@ -430,32 +448,8 @@ namespace SistemaLogisticoWinForms
             tblOps.SetColumnSpan(btnLimpiarArreglo, 2);
             grpOps.Controls.Add(tblOps);
 
-            // 3. Grupo Bitácora
-            GroupBox grpBitacora = new()
-            {
-                Text = "Bitácora de Eventos y Excepciones",
-                Dock = DockStyle.Fill,
-                Font = EstilosUI.FuenteSubtitulo,
-                ForeColor = EstilosUI.ColorTextoPrincipal,
-                BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
-            };
-
-            _txtBitacora = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Font = EstilosUI.FuenteMonoespaciada,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240)
-            };
-            grpBitacora.Controls.Add(_txtBitacora);
-
             pilaVertical.Controls.Add(grpRegistro, 0, 0);
             pilaVertical.Controls.Add(grpOps, 0, 1);
-            pilaVertical.Controls.Add(grpBitacora, 0, 2);
             contenedor.Controls.Add(pilaVertical);
 
             return contenedor;
@@ -569,10 +563,12 @@ namespace SistemaLogisticoWinForms
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
-                ColumnCount = 1,
+                ColumnCount = 2,
                 RowCount = 2,
                 Padding = new Padding(0, 2, 0, 8)
             };
+            panelInfoArreglo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            panelInfoArreglo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             panelInfoArreglo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panelInfoArreglo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
@@ -583,9 +579,17 @@ namespace SistemaLogisticoWinForms
                 ForeColor = EstilosUI.ColorTextoPrincipal,
                 Margin = new Padding(0, 0, 0, 4)
             };
+            _lblEstadoArreglo = new Label
+            {
+                AutoSize = true,
+                Font = EstilosUI.FuenteSubtitulo,
+                ForeColor = EstilosUI.ColorTextoSecundario,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 2, 12, 0)
+            };
             _pbArreglo = new ProgressBar
             {
-                Width = 420,
+                Width = 320,
                 Height = 18,
                 Minimum = 0,
                 Maximum = 100,
@@ -594,7 +598,9 @@ namespace SistemaLogisticoWinForms
             };
 
             panelInfoArreglo.Controls.Add(_lblMetricasArreglo, 0, 0);
-            panelInfoArreglo.Controls.Add(_pbArreglo, 0, 1);
+            panelInfoArreglo.SetColumnSpan(_lblMetricasArreglo, 2);
+            panelInfoArreglo.Controls.Add(_lblEstadoArreglo, 0, 1);
+            panelInfoArreglo.Controls.Add(_pbArreglo, 1, 1);
 
             _dgvArreglo = new DataGridView { Dock = DockStyle.Fill };
             EstilosUI.ConfigurarGrid(_dgvArreglo);
@@ -619,7 +625,9 @@ namespace SistemaLogisticoWinForms
                 AutoSize = true,
                 Font = EstilosUI.FuenteNormal,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
-                Anchor = AnchorStyles.Left
+                TextAlign = ContentAlignment.MiddleLeft,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 2, 4, 2)
             };
             tabla.Controls.Add(lbl, 0, fila);
             tabla.Controls.Add(control, 1, fila);
@@ -637,10 +645,15 @@ namespace SistemaLogisticoWinForms
             grid.Columns.Add("Prioridad", "Prioridad");
             grid.Columns.Add("Estado", "Estado");
 
-            grid.Columns["Indice"]!.FillWeight = 45;
-            grid.Columns["Peso"]!.FillWeight = 55;
-            grid.Columns["Prioridad"]!.FillWeight = 65;
-            grid.Columns["Estado"]!.FillWeight = 65;
+            grid.Columns["Indice"]!.FillWeight = 55;
+            grid.Columns["IdPedido"]!.FillWeight = 85;
+            grid.Columns["Guia"]!.FillWeight = 85;
+            grid.Columns["Cliente"]!.FillWeight = 115;
+            grid.Columns["Descripcion"]!.FillWeight = 135;
+            grid.Columns["Peso"]!.FillWeight = 65;
+            grid.Columns["Prioridad"]!.FillWeight = 75;
+            grid.Columns["Estado"]!.FillWeight = 75;
+            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         }
 
         private void BtnRegistrar_Click(object? sender, EventArgs e)
@@ -837,6 +850,18 @@ namespace SistemaLogisticoWinForms
             _lblMetricasArreglo.Text =
                 $"Cantidad: {arreglo.Cantidad} | Capacidad Física: {arreglo.Capacidad} | " +
                 $"Ocupación: {arreglo.PorcentajeOcupacion:F0}% | Redimensionamientos: {arreglo.TotalRedimensionamientos}";
+
+            if (arreglo.EstaVacio)
+            {
+                _lblEstadoArreglo.Text = "Estado: VACÍO (0%)";
+                _lblEstadoArreglo.ForeColor = EstilosUI.ColorTextoSecundario;
+            }
+            else
+            {
+                _lblEstadoArreglo.Text = $"Estado: EN USO ({arreglo.PorcentajeOcupacion:F0}%)";
+                _lblEstadoArreglo.ForeColor = EstilosUI.ColorSecundario;
+            }
+
             _pbArreglo.Value = Math.Clamp((int)Math.Round(arreglo.PorcentajeOcupacion), 0, 100);
 
             _dgvArreglo.Rows.Clear();
@@ -855,10 +880,9 @@ namespace SistemaLogisticoWinForms
             }
         }
 
-        private void RegistrarEvento(string mensaje)
+        private static void RegistrarEvento(string _)
         {
-            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            _txtBitacora.AppendText(linea);
+            // Bitácora visual removida de la pestaña 1; método conservado de forma segura.
         }
 
         #region Pestaña 2: Despacho y Auditoría
@@ -873,7 +897,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 1
             };
-            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 495F));
             layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -932,6 +956,7 @@ namespace SistemaLogisticoWinForms
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteNormal,
                 DropDownStyle = ComboBoxStyle.DropDownList,
+                DropDownWidth = 380,
                 Margin = new Padding(6, 3, 2, 3)
             };
             for (int i = 0; i < _despachoService.Flota.Cantidad; i++)
@@ -1003,31 +1028,8 @@ namespace SistemaLogisticoWinForms
             grpControl.Controls.Add(tblBotones);
             grpControl.Controls.Add(tblControl);
 
-            // 2. Bitácora de Despacho
-            GroupBox grpBitacora = new()
-            {
-                Text = "Bitácora de Despacho, Capacidad y Auditoría",
-                Dock = DockStyle.Fill,
-                Font = EstilosUI.FuenteSubtitulo,
-                ForeColor = EstilosUI.ColorTextoPrincipal,
-                BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
-            };
-
-            _txtBitacoraDespacho = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Font = EstilosUI.FuenteMonoespaciada,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240)
-            };
-            grpBitacora.Controls.Add(_txtBitacoraDespacho);
-
             pilaVertical.Controls.Add(grpControl, 0, 0);
-            pilaVertical.Controls.Add(grpBitacora, 0, 1);
+            pilaVertical.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 1);
             contenedor.Controls.Add(pilaVertical);
 
             return contenedor;
@@ -1043,9 +1045,9 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 1,
                 RowCount = 3
             };
-            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 35F));
-            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 28F));
-            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 37F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Absolute, 162F));
+            layoutDerecho.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
             // Panel 1: ColaPrioridad
             GroupBox grpCola = new()
@@ -1322,10 +1324,9 @@ namespace SistemaLogisticoWinForms
             }
         }
 
-        private void RegistrarEventoDespacho(string mensaje)
+        private static void RegistrarEventoDespacho(string _)
         {
-            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            _txtBitacoraDespacho.AppendText(linea);
+            // Bitácora visual removida; método conservado de forma segura.
         }
 
         #endregion
@@ -1342,7 +1343,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 1
             };
-            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 495F));
             layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -1366,12 +1367,11 @@ namespace SistemaLogisticoWinForms
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4
+                RowCount = 3
             };
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 235F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 110F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 235F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
 
             // 1. Registro e Indexación Individual + Importación
             GroupBox grpRegistro = new()
@@ -1384,22 +1384,31 @@ namespace SistemaLogisticoWinForms
                 Padding = new Padding(8)
             };
 
+            TableLayoutPanel layoutRegistro = new()
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            layoutRegistro.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layoutRegistro.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             TableLayoutPanel tblForm = new()
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 5
             };
-            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100F));
             tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             for (int r = 0; r < 5; r++)
             {
-                tblForm.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+                tblForm.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
             }
 
-            _txtCatalogoGuia = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "GUIA-IDX-0001", Margin = new Padding(6, 2, 2, 2) };
-            _txtCatalogoCliente = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Cliente Índice 1", Margin = new Padding(6, 2, 2, 2) };
-            _txtCatalogoDescripcion = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Paquete Estándar", Margin = new Padding(6, 2, 2, 2) };
+            _txtCatalogoGuia = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "GUIA-IDX-0001", Margin = new Padding(6, 3, 2, 3) };
+            _txtCatalogoCliente = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Cliente Índice 1", Margin = new Padding(6, 3, 2, 3) };
+            _txtCatalogoDescripcion = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Paquete Estándar", Margin = new Padding(6, 3, 2, 3) };
             _numCatalogoPeso = new NumericUpDown
             {
                 Dock = DockStyle.Fill,
@@ -1408,14 +1417,14 @@ namespace SistemaLogisticoWinForms
                 Minimum = 0.10M,
                 Maximum = 5000M,
                 Value = 3.50M,
-                Margin = new Padding(6, 2, 2, 2)
+                Margin = new Padding(6, 3, 2, 3)
             };
             _cmbCatalogoPrioridad = new ComboBox
             {
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteNormal,
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Margin = new Padding(6, 2, 2, 2)
+                Margin = new Padding(6, 3, 2, 3)
             };
             _cmbCatalogoPrioridad.Items.Add(TipoPrioridad.Estandar);
             _cmbCatalogoPrioridad.Items.Add(TipoPrioridad.Express);
@@ -1429,7 +1438,7 @@ namespace SistemaLogisticoWinForms
 
             TableLayoutPanel tblBotonesIdx = new()
             {
-                Dock = DockStyle.Bottom,
+                Dock = DockStyle.Fill,
                 Height = 42,
                 ColumnCount = 2,
                 RowCount = 1,
@@ -1448,8 +1457,9 @@ namespace SistemaLogisticoWinForms
 
             tblBotonesIdx.Controls.Add(btnIndexarNuevo, 0, 0);
             tblBotonesIdx.Controls.Add(btnImportarAlmacen, 1, 0);
-            grpRegistro.Controls.Add(tblForm);
-            grpRegistro.Controls.Add(tblBotonesIdx);
+            layoutRegistro.Controls.Add(tblForm, 0, 0);
+            layoutRegistro.Controls.Add(tblBotonesIdx, 0, 1);
+            grpRegistro.Controls.Add(layoutRegistro);
 
             // 2. Generación de Lote y Limpieza
             GroupBox grpLote = new()
@@ -1503,7 +1513,7 @@ namespace SistemaLogisticoWinForms
             // 3. Búsqueda por Número de Guía y Comparativa
             GroupBox grpBuscar = new()
             {
-                Text = "Búsqueda por Número de Guía (Hash vs. Secuencial)",
+                Text = "Búsqueda de Guía (Hash vs. Secuencial)",
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
@@ -1565,33 +1575,9 @@ namespace SistemaLogisticoWinForms
             tblBuscar.Controls.Add(_lblAceleracion, 0, 5);
             grpBuscar.Controls.Add(tblBuscar);
 
-            // 4. Bitácora
-            GroupBox grpBitacora = new()
-            {
-                Text = "Bitácora de Indexación y Búsquedas",
-                Dock = DockStyle.Fill,
-                Font = EstilosUI.FuenteSubtitulo,
-                ForeColor = EstilosUI.ColorTextoPrincipal,
-                BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
-            };
-
-            _txtBitacoraCatalogo = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Font = EstilosUI.FuenteMonoespaciada,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240)
-            };
-            grpBitacora.Controls.Add(_txtBitacoraCatalogo);
-
             pilaVertical.Controls.Add(grpRegistro, 0, 0);
             pilaVertical.Controls.Add(grpLote, 0, 1);
             pilaVertical.Controls.Add(grpBuscar, 0, 2);
-            pilaVertical.Controls.Add(grpBitacora, 0, 3);
             contenedor.Controls.Add(pilaVertical);
 
             return contenedor;
@@ -1832,10 +1818,9 @@ namespace SistemaLogisticoWinForms
             _dgvCatalogo.ResumeLayout();
         }
 
-        private void RegistrarEventoCatalogo(string mensaje)
+        private static void RegistrarEventoCatalogo(string _)
         {
-            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            _txtBitacoraCatalogo.AppendText(linea);
+            // Bitácora visual removida; método conservado de forma segura.
         }
 
         #endregion
@@ -1861,7 +1846,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 1
             };
-            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 495F));
             layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -1885,11 +1870,10 @@ namespace SistemaLogisticoWinForms
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 3
+                RowCount = 2
             };
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 56F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 44F));
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 125F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 55F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 45F));
 
             // 1. Grupo Edición de Red Vial
             GroupBox grpRed = new()
@@ -2071,32 +2055,8 @@ namespace SistemaLogisticoWinForms
             layoutDijkstra.Controls.Add(tblBotonesRuta, 0, 1);
             grpDijkstra.Controls.Add(layoutDijkstra);
 
-            // 3. Bitácora de Ruteo
-            GroupBox grpBitacora = new()
-            {
-                Text = "Bitácora de Ruteo y Excepciones",
-                Dock = DockStyle.Fill,
-                Font = EstilosUI.FuenteSubtitulo,
-                ForeColor = EstilosUI.ColorTextoPrincipal,
-                BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
-            };
-
-            _txtBitacoraRuteo = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Font = EstilosUI.FuenteMonoespaciada,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240)
-            };
-            grpBitacora.Controls.Add(_txtBitacoraRuteo);
-
             pilaVertical.Controls.Add(grpRed, 0, 0);
             pilaVertical.Controls.Add(grpDijkstra, 0, 1);
-            pilaVertical.Controls.Add(grpBitacora, 0, 2);
             contenedor.Controls.Add(pilaVertical);
 
             return contenedor;
@@ -2720,10 +2680,9 @@ namespace SistemaLogisticoWinForms
             return false;
         }
 
-        private void RegistrarEventoRuteo(string mensaje)
+        private static void RegistrarEventoRuteo(string _)
         {
-            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            _txtBitacoraRuteo.AppendText(linea);
+            // Bitácora visual removida; método conservado de forma segura.
         }
 
         #endregion
@@ -2740,7 +2699,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 1
             };
-            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 495F));
             layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -2830,7 +2789,7 @@ namespace SistemaLogisticoWinForms
                 Checked = true,
                 AutoSize = true,
                 Font = EstilosUI.FuenteNormal,
-                Margin = new Padding(6, 4, 2, 2)
+                Margin = new Padding(6, 4, 14, 2)
             };
 
             AgregarFilaFormulario(tblCampos, 0, "Tamaño de Lote:", _cmbTamanoBenchmark);
@@ -2876,31 +2835,8 @@ namespace SistemaLogisticoWinForms
             layoutConfig.Controls.Add(tblBotones, 0, 1);
             grpConfig.Controls.Add(layoutConfig);
 
-            // 2. Bitácora de Benchmarks
-            GroupBox grpBitacora = new()
-            {
-                Text = "Bitácora de Ejecución y Métricas",
-                Dock = DockStyle.Fill,
-                Font = EstilosUI.FuenteSubtitulo,
-                ForeColor = EstilosUI.ColorTextoPrincipal,
-                BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
-            };
-
-            _txtBitacoraBenchmarks = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Font = EstilosUI.FuenteMonoespaciada,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240)
-            };
-            grpBitacora.Controls.Add(_txtBitacoraBenchmarks);
-
             pilaVertical.Controls.Add(grpConfig, 0, 0);
-            pilaVertical.Controls.Add(grpBitacora, 0, 1);
+            pilaVertical.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 1);
             contenedor.Controls.Add(pilaVertical);
 
             return contenedor;
@@ -3183,10 +3119,9 @@ namespace SistemaLogisticoWinForms
             _dgvMuestraOrdenada.ResumeLayout();
         }
 
-        private void RegistrarEventoBenchmarks(string mensaje)
+        private static void RegistrarEventoBenchmarks(string _)
         {
-            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            _txtBitacoraBenchmarks.AppendText(linea);
+            // Bitácora visual removida; método conservado de forma segura.
         }
 
         #endregion
@@ -3203,7 +3138,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 1
             };
-            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470F));
+            layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 495F));
             layoutPrincipal.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutPrincipal.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -3298,30 +3233,8 @@ namespace SistemaLogisticoWinForms
             tblBotones.Controls.Add(btnEntidades, 0, 8);
             grpAcciones.Controls.Add(tblBotones);
 
-            GroupBox grpBitacora = new()
-            {
-                Text = "Bitácora de Pruebas y Diagnóstico",
-                Dock = DockStyle.Fill,
-                Font = EstilosUI.FuenteSubtitulo,
-                ForeColor = EstilosUI.ColorTextoPrincipal,
-                BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
-            };
-
-            _txtBitacoraPruebas = new TextBox
-            {
-                Dock = DockStyle.Fill,
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Font = EstilosUI.FuenteMonoespaciada,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240)
-            };
-            grpBitacora.Controls.Add(_txtBitacoraPruebas);
-
             pilaVertical.Controls.Add(grpAcciones, 0, 0);
-            pilaVertical.Controls.Add(grpBitacora, 0, 1);
+            pilaVertical.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 1);
             contenedor.Controls.Add(pilaVertical);
 
             return contenedor;
@@ -3417,10 +3330,9 @@ namespace SistemaLogisticoWinForms
             _lblResumenPruebas.ForeColor = fallidas == 0 ? EstilosUI.ColorSecundario : EstilosUI.ColorPeligro;
         }
 
-        private void RegistrarEventoPruebas(string mensaje)
+        private static void RegistrarEventoPruebas(string _)
         {
-            string linea = $"[{DateTime.Now:HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            _txtBitacoraPruebas.AppendText(linea);
+            // Bitácora visual removida; método conservado de forma segura.
         }
 
         #endregion
