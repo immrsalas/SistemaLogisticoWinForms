@@ -62,5 +62,18 @@ namespace SistemaLogisticoWinForms.Domain.Interfaces
         /// <param name="idVehiculo">Identificador del vehículo.</param>
         /// <returns>Número de pedidos asignados.</returns>
         int ContarPedidosAsignados(string idVehiculo);
+
+        /// <summary>
+        /// Cierra la carga del vehículo seleccionado y lo envía a ruta, cambiando sus pedidos
+        /// asignados al estado <see cref="EstadoPedido.EnRuta"/>.
+        /// </summary>
+        /// <param name="idVehiculo">Identificador del vehículo.</param>
+        /// <returns>Cantidad de pedidos que pasaron a ruta.</returns>
+        int CerrarCargaYSalirARuta(string idVehiculo);
+
+        /// <summary>
+        /// Descarga todos los vehículos de la flota, dejándolos en 0 kg y disponibles en patio.
+        /// </summary>
+        void ReiniciarFlota();
     }
 }

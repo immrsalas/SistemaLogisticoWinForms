@@ -34,8 +34,8 @@ namespace SistemaLogisticoWinForms
         private TextBox _txtDescripcionPaquete = null!;
         private NumericUpDown _numPesoKg = null!;
         private ComboBox _cmbPrioridad = null!;
-        private TextBox _txtNodoOrigen = null!;
-        private TextBox _txtNodoDestino = null!;
+        private ComboBox _cmbVerticeOrigen = null!;
+        private ComboBox _cmbVerticeDestino = null!;
 
         private Label _lblMetricasBuffer = null!;
         private Label _lblEstadoBuffer = null!;
@@ -151,6 +151,7 @@ namespace SistemaLogisticoWinForms
             _suitePruebas = new SuitePruebasSistema();
 
             InicializarInterfazBase();
+            RefrescarCombosVerticesRecepcion();
             AutocompletarCamposDemo();
             ActualizarVistaRecepcion();
             ActualizarVistaDespacho();
@@ -324,7 +325,7 @@ namespace SistemaLogisticoWinForms
             // 1. Grupo Registro
             GroupBox grpRegistro = new()
             {
-                Text = "Registro de Cliente y Paquete (Ingreso a BufferEstático)",
+                Text = "Registro de Cliente y Paquete (BufferEstático)",
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
@@ -383,8 +384,20 @@ namespace SistemaLogisticoWinForms
             _cmbPrioridad.Items.Add(TipoPrioridad.Express);
             _cmbPrioridad.SelectedIndex = 0;
 
-            _txtNodoOrigen = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "ALM-CENTRAL", Margin = new Padding(6, 3, 2, 3) };
-            _txtNodoDestino = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "DOM-001", Margin = new Padding(6, 3, 2, 3) };
+            _cmbVerticeOrigen = new ComboBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(6, 3, 2, 3)
+            };
+            _cmbVerticeDestino = new ComboBox
+            {
+                Dock = DockStyle.Fill,
+                Font = EstilosUI.FuenteNormal,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(6, 3, 2, 3)
+            };
 
             AgregarFilaFormulario(tblForm, 0, "Cliente:", _txtNombreCliente);
             AgregarFilaFormulario(tblForm, 1, "Dirección:", _txtDireccionCliente);
@@ -394,8 +407,8 @@ namespace SistemaLogisticoWinForms
             AgregarFilaFormulario(tblForm, 5, "Descripción:", _txtDescripcionPaquete);
             AgregarFilaFormulario(tblForm, 6, "Peso (kg):", _numPesoKg);
             AgregarFilaFormulario(tblForm, 7, "Prioridad:", _cmbPrioridad);
-            AgregarFilaFormulario(tblForm, 8, "Nodo Origen:", _txtNodoOrigen);
-            AgregarFilaFormulario(tblForm, 9, "Nodo Destino:", _txtNodoDestino);
+            AgregarFilaFormulario(tblForm, 8, "Vértice Origen:", _cmbVerticeOrigen);
+            AgregarFilaFormulario(tblForm, 9, "Vértice Destino:", _cmbVerticeDestino);
 
             TableLayoutPanel panelBotonesForm = new()
             {
@@ -708,12 +721,25 @@ namespace SistemaLogisticoWinForms
                     _txtCodigoPostal.Text,
                     prioridad);
 
+                string verticeOrigen = _cmbVerticeOrigen.SelectedItem?.ToString() ?? string.Empty;
+                string verticeDestino = _cmbVerticeDestino.SelectedItem?.ToString() ?? string.Empty;
+
+                if (string.Equals(verticeOrigen, verticeDestino, StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(
+                        "El Vértice Origen y el Vértice Destino no pueden ser el mismo vértice. Seleccione un destino distinto.",
+                        "Auto-referencia no permitida",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
                 Pedido pedido = new(
                     idPedido,
                     cliente,
                     paquete,
-                    _txtNodoOrigen.Text,
-                    _txtNodoDestino.Text);
+                    verticeOrigen,
+                    verticeDestino);
 
                 _recepcionService.RegistrarEnBuffer(pedido);
                 RegistrarEvento($"[ENQUEUE] {pedido.IdPedido} ({pedido.Paquete.NumeroGuia}) ingresado al BufferEstático.");
@@ -855,9 +881,85 @@ namespace SistemaLogisticoWinForms
             _numPesoKg.Value = PesosDemoKg[idx];
             _cmbPrioridad.SelectedItem = _contadorDemo % 2 == 0 ? TipoPrioridad.Express : TipoPrioridad.Estandar;
             _txtDescripcionPaquete.Text = DescripcionesDemo[idx];
-            _txtNodoOrigen.Text = "ALM-CENTRAL";
-            _txtNodoDestino.Text = $"DOM-{_contadorDemo:D3}";
+
+            NodoDistribucion[] vertices = _ruteoService.Grafo.ObtenerNodos();
+            if (vertices.Length > 0 && _cmbVerticeOrigen.Items.Count > 0)
+            {
+                if (_cmbVerticeOrigen.Items.Contains("ALM-CENTRAL"))
+                    _cmbVerticeOrigen.SelectedItem = "ALM-CENTRAL";
+                else
+                    _cmbVerticeOrigen.SelectedIndex = 0;
+
+                string? origenSel = _cmbVerticeOrigen.SelectedItem?.ToString();
+                if (_cmbVerticeDestino.Items.Count == 1)
+                {
+                    _cmbVerticeDestino.SelectedIndex = 0;
+                }
+                else
+                {
+                    // Rotar entre vértices válidos distintos del origen
+                    string[] candidatos = new string[_cmbVerticeDestino.Items.Count];
+                    int totalCandidatos = 0;
+                    for (int i = 0; i < _cmbVerticeDestino.Items.Count; i++)
+                    {
+                        string? item = _cmbVerticeDestino.Items[i]?.ToString();
+                        if (item is not null && !string.Equals(item, origenSel, StringComparison.OrdinalIgnoreCase))
+                            candidatos[totalCandidatos++] = item;
+                    }
+
+                    if (totalCandidatos > 0)
+                    {
+                        string elegido = candidatos[(_contadorDemo - 1) % totalCandidatos];
+                        _cmbVerticeDestino.SelectedItem = elegido;
+                    }
+                }
+            }
+
             _contadorDemo++;
+        }
+
+        private void RefrescarCombosVerticesRecepcion()
+        {
+            if (_cmbVerticeOrigen is null || _cmbVerticeDestino is null)
+                return;
+
+            string? prevOrigen = _cmbVerticeOrigen.SelectedItem as string;
+            string? prevDestino = _cmbVerticeDestino.SelectedItem as string;
+
+            NodoDistribucion[] vertices = _ruteoService.Grafo.ObtenerNodos();
+            _cmbVerticeOrigen.Items.Clear();
+            _cmbVerticeDestino.Items.Clear();
+
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                NodoDistribucion v = vertices[i];
+                if (v.Tipo == TipoNodoLogistico.AlmacenCentral || v.Tipo == TipoNodoLogistico.CentroAcopio)
+                {
+                    _cmbVerticeOrigen.Items.Add(v.Id);
+                }
+
+                _cmbVerticeDestino.Items.Add(v.Id);
+            }
+
+            if (_cmbVerticeOrigen.Items.Count > 0)
+            {
+                if (prevOrigen is not null && _cmbVerticeOrigen.Items.Contains(prevOrigen))
+                    _cmbVerticeOrigen.SelectedItem = prevOrigen;
+                else if (_cmbVerticeOrigen.Items.Contains("ALM-CENTRAL"))
+                    _cmbVerticeOrigen.SelectedItem = "ALM-CENTRAL";
+                else
+                    _cmbVerticeOrigen.SelectedIndex = 0;
+            }
+
+            if (_cmbVerticeDestino.Items.Count > 0)
+            {
+                if (prevDestino is not null && _cmbVerticeDestino.Items.Contains(prevDestino))
+                    _cmbVerticeDestino.SelectedItem = prevDestino;
+                else if (_cmbVerticeDestino.Items.Contains("DOM-001"))
+                    _cmbVerticeDestino.SelectedItem = "DOM-001";
+                else
+                    _cmbVerticeDestino.SelectedIndex = _cmbVerticeDestino.Items.Count > 1 ? 1 : 0;
+            }
         }
 
         private void ActualizarVistaRecepcion()
@@ -980,7 +1082,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 1,
                 RowCount = 2
             };
-            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 335F));
+            pilaVertical.RowStyles.Add(new RowStyle(SizeType.Absolute, 420F));
             pilaVertical.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             // 1. Grupo Control de Despacho y Auditoría
@@ -1040,10 +1142,11 @@ namespace SistemaLogisticoWinForms
                 Margin = new Padding(6, 3, 2, 3)
             };
             _cmbEstadoManual.Items.Add(EstadoPedido.EnAlmacen);
+            _cmbEstadoManual.Items.Add(EstadoPedido.Cargado);
             _cmbEstadoManual.Items.Add(EstadoPedido.EnRuta);
             _cmbEstadoManual.Items.Add(EstadoPedido.Entregado);
             _cmbEstadoManual.Items.Add(EstadoPedido.Cancelado);
-            _cmbEstadoManual.SelectedIndex = 2; // Entregado por defecto
+            _cmbEstadoManual.SelectedIndex = 3; // Entregado por defecto
 
             AgregarFilaFormulario(tblControl, 0, "Vehículo Destino:", _cmbVehiculoDespacho);
             AgregarFilaFormulario(tblControl, 1, "ID Pedido:", _txtIdPedidoEstado);
@@ -1053,34 +1156,42 @@ namespace SistemaLogisticoWinForms
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 6,
                 Padding = new Padding(0, 8, 0, 0)
             };
-            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            for (int r = 0; r < 6; r++)
+                tblBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / 6F));
 
             Button btnImportar = new() { Text = "1. Importar Pedidos a Cola", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
             EstilosUI.EstilizarBoton(btnImportar, EstilosUI.ColorPrimario);
             btnImportar.Click += BtnImportarCola_Click;
 
-            Button btnDespachar = new() { Text = "2. Despachar Siguiente a Vehículo", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            Button btnDespachar = new() { Text = "2. Cargar Siguiente en Vehículo", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
             EstilosUI.EstilizarBoton(btnDespachar, EstilosUI.ColorSecundario);
             btnDespachar.Click += BtnDespacharVehiculo_Click;
 
-            Button btnCambiarEstado = new() { Text = "3. Cambiar Estado Manual", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            Button btnCerrarCarga = new() { Text = "3. Cerrar Carga / Salir a Ruta", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            EstilosUI.EstilizarBoton(btnCerrarCarga, EstilosUI.ColorPrimario);
+            btnCerrarCarga.Click += BtnCerrarCargaSalirRuta_Click;
+
+            Button btnCambiarEstado = new() { Text = "4. Cambiar Estado Manual", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
             EstilosUI.EstilizarBoton(btnCambiarEstado, EstilosUI.ColorAdvertencia);
             btnCambiarEstado.Click += BtnCambiarEstadoManual_Click;
 
-            Button btnRevertir = new() { Text = "4. Revertir Última Operación (Pila Undo)", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            Button btnRevertir = new() { Text = "5. Revertir Última Operación (Pila Undo)", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
             EstilosUI.EstilizarBoton(btnRevertir, EstilosUI.ColorPeligro);
             btnRevertir.Click += BtnRevertirAuditoria_Click;
 
+            Button btnReiniciarFlota = new() { Text = "6. Reiniciar / Descargar Flota", Dock = DockStyle.Fill, Margin = new Padding(2, 3, 2, 3) };
+            EstilosUI.EstilizarBoton(btnReiniciarFlota, EstilosUI.ColorTextoSecundario);
+            btnReiniciarFlota.Click += BtnReiniciarFlota_Click;
+
             tblBotones.Controls.Add(btnImportar, 0, 0);
             tblBotones.Controls.Add(btnDespachar, 0, 1);
-            tblBotones.Controls.Add(btnCambiarEstado, 0, 2);
-            tblBotones.Controls.Add(btnRevertir, 0, 3);
+            tblBotones.Controls.Add(btnCerrarCarga, 0, 2);
+            tblBotones.Controls.Add(btnCambiarEstado, 0, 3);
+            tblBotones.Controls.Add(btnRevertir, 0, 4);
+            tblBotones.Controls.Add(btnReiniciarFlota, 0, 5);
 
             grpControl.Controls.Add(tblBotones);
             grpControl.Controls.Add(tblControl);
@@ -1169,7 +1280,7 @@ namespace SistemaLogisticoWinForms
             _dgvFlota.Columns.Add("CargaActual", "Carga Actual (kg)");
             _dgvFlota.Columns.Add("Ocupacion", "Ocupación (%)");
             _dgvFlota.Columns.Add("Pedidos", "Pedidos Asignados");
-            _dgvFlota.Columns.Add("Disponible", "Disponible");
+            _dgvFlota.Columns.Add("Disponible", "Estado Flota");
             _dgvFlota.CellClick += (_, e) =>
             {
                 if (e.RowIndex >= 0 && e.RowIndex < _cmbVehiculoDespacho.Items.Count)
@@ -1311,6 +1422,36 @@ namespace SistemaLogisticoWinForms
             }
         }
 
+        private void BtnCerrarCargaSalirRuta_Click(object? sender, EventArgs e)
+        {
+            if (_cmbVehiculoDespacho.SelectedIndex < 0)
+            {
+                MessageBox.Show("Seleccione un vehículo de la flota.", "Vehículo requerido", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string idVehiculo = _despachoService.Flota[_cmbVehiculoDespacho.SelectedIndex].IdVehiculo;
+            try
+            {
+                int enviados = _despachoService.CerrarCargaYSalirARuta(idVehiculo);
+                RegistrarEventoDespacho($"[SALIDA A RUTA] {idVehiculo} cerró carga y salió a ruta con {enviados} pedido(s).");
+                ActualizarVistaRecepcion();
+                ActualizarVistaDespacho();
+            }
+            catch (InvalidOperationException ex)
+            {
+                RegistrarEventoDespacho($"[AVISO RUTA] {ex.Message}");
+                MessageBox.Show(ex.Message, "No se pudo cerrar carga", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnReiniciarFlota_Click(object? sender, EventArgs e)
+        {
+            _despachoService.ReiniciarFlota();
+            RegistrarEventoDespacho("[FLOTA REINICIADA] Todos los vehículos descargados a 0.00 kg y disponibles en patio.");
+            ActualizarVistaDespacho();
+        }
+
         private void ActualizarVistaDespacho()
         {
             // 1. ColaPrioridad
@@ -1356,7 +1497,7 @@ namespace SistemaLogisticoWinForms
                     v.CargaActualKg.ToString("F2"),
                     $"{ocupacion:F1}%",
                     pedidosAsignados,
-                    v.Disponible ? "Sí" : "Lleno");
+                    v.Disponible ? "En Patio" : "En Ruta");
             }
 
             // 3. Pila de Auditoría (LIFO)
@@ -1433,12 +1574,12 @@ namespace SistemaLogisticoWinForms
             // 1. Registro e Indexación Individual + Importación
             GroupBox grpRegistro = new()
             {
-                Text = "Registro / Importación al Índice (TablaHashPaquetes)",
+                Text = "Registro e Importación (TablaHash)",
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
                 BackColor = EstilosUI.ColorPanel,
-                Padding = new Padding(8)
+                Padding = new Padding(10, 14, 10, 8)
             };
 
             TableLayoutPanel layoutRegistro = new()
@@ -1456,7 +1597,7 @@ namespace SistemaLogisticoWinForms
                 ColumnCount = 2,
                 RowCount = 5
             };
-            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100F));
+            tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118F));
             tblForm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             for (int r = 0; r < 5; r++)
             {
@@ -1935,7 +2076,7 @@ namespace SistemaLogisticoWinForms
             // 1. Grupo Edición de Red Vial
             GroupBox grpRed = new()
             {
-                Text = "Red Logística (Nodos, Aristas y Pedidos)",
+                Text = "Red Logística (Vértices, Aristas y Pedidos)",
                 Dock = DockStyle.Fill,
                 Font = EstilosUI.FuenteSubtitulo,
                 ForeColor = EstilosUI.ColorTextoPrincipal,
@@ -1945,7 +2086,7 @@ namespace SistemaLogisticoWinForms
 
             TabControl tabEdicion = new() { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal };
             TabPage tabArista = new("Arista Vial") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
-            TabPage tabNodo = new("Nodo") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
+            TabPage tabNodo = new("Vértice") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
             TabPage tabPedido = new("Desde Pedido") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(6) };
 
             // Sub-pestaña Arista Vial
@@ -1999,7 +2140,7 @@ namespace SistemaLogisticoWinForms
             _cmbNodoTipo.SelectedIndex = 2;
             _txtNodoDireccion = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Text = "Av. Poniente 450", Margin = new Padding(6, 2, 2, 2) };
 
-            AgregarFilaFormulario(tblNodo, 0, "ID Nodo:", _txtNodoId);
+            AgregarFilaFormulario(tblNodo, 0, "ID Vértice:", _txtNodoId);
             AgregarFilaFormulario(tblNodo, 1, "Nombre:", _txtNodoNombre);
             AgregarFilaFormulario(tblNodo, 2, "Tipo:", _cmbNodoTipo);
             AgregarFilaFormulario(tblNodo, 3, "Dirección:", _txtNodoDireccion);
@@ -2008,11 +2149,11 @@ namespace SistemaLogisticoWinForms
             tblBotonesNodo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55F));
             tblBotonesNodo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45F));
 
-            Button btnAgregarNodo = new() { Text = "Agregar Nodo", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
+            Button btnAgregarNodo = new() { Text = "Agregar Vértice", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
             EstilosUI.EstilizarBoton(btnAgregarNodo, EstilosUI.ColorSecundario);
             btnAgregarNodo.Click += BtnAgregarNodo_Click;
 
-            Button btnEliminarNodo = new() { Text = "Eliminar Nodo", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
+            Button btnEliminarNodo = new() { Text = "Eliminar Vértice", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
             EstilosUI.EstilizarBoton(btnEliminarNodo, EstilosUI.ColorPeligro);
             btnEliminarNodo.Click += BtnEliminarNodo_Click;
 
@@ -2030,7 +2171,7 @@ namespace SistemaLogisticoWinForms
 
             Label lblInfoPedido = new()
             {
-                Text = "Seleccione un pedido almacenado (Bloque 1) para cargar su Nodo Origen y Nodo Destino en Dijkstra:",
+                Text = "Seleccione un pedido almacenado (Bloque 1) para cargar su Vértice Origen y Vértice Destino en Dijkstra:",
                 AutoSize = true,
                 MaximumSize = new Size(410, 0),
                 Font = EstilosUI.FuenteNormal,
@@ -2082,8 +2223,8 @@ namespace SistemaLogisticoWinForms
             _cmbCriterioRuta.SelectedIndex = 0;
             _cmbCriterioRuta.SelectedIndexChanged += (_, _) => _panelMapaGrafo?.Invalidate();
 
-            AgregarFilaFormulario(tblRuta, 0, "Nodo Origen:", _cmbRutaOrigen);
-            AgregarFilaFormulario(tblRuta, 1, "Nodo Destino:", _cmbRutaDestino);
+            AgregarFilaFormulario(tblRuta, 0, "Vértice Origen:", _cmbRutaOrigen);
+            AgregarFilaFormulario(tblRuta, 1, "Vértice Destino:", _cmbRutaDestino);
             AgregarFilaFormulario(tblRuta, 2, "Criterio:", _cmbCriterioRuta);
 
             TableLayoutPanel tblBotonesRuta = new()
@@ -2192,7 +2333,7 @@ namespace SistemaLogisticoWinForms
             TabControl tabTablas = new() { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal };
             TabPage tabHoja = new("Hoja de Ruta (Tramos)") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
             TabPage tabAristas = new("Aristas Viales") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
-            TabPage tabNodos = new("Nodos de la Red") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
+            TabPage tabNodos = new("Vértices de la Red") { BackColor = EstilosUI.ColorPanel, Padding = new Padding(4) };
 
             _dgvHojaRuta = new DataGridView { Dock = DockStyle.Fill };
             EstilosUI.ConfigurarGrid(_dgvHojaRuta);
@@ -2215,7 +2356,7 @@ namespace SistemaLogisticoWinForms
 
             _dgvNodosRed = new DataGridView { Dock = DockStyle.Fill };
             EstilosUI.ConfigurarGrid(_dgvNodosRed);
-            _dgvNodosRed.Columns.Add("Id", "ID Nodo");
+            _dgvNodosRed.Columns.Add("Id", "ID Vértice");
             _dgvNodosRed.Columns.Add("Nombre", "Nombre");
             _dgvNodosRed.Columns.Add("Tipo", "Tipo");
             _dgvNodosRed.Columns.Add("Direccion", "Dirección");
@@ -2509,6 +2650,7 @@ namespace SistemaLogisticoWinForms
             }
 
             ActualizarSelectorPedidosRuteo();
+            RefrescarCombosVerticesRecepcion();
             _panelMapaGrafo.Invalidate();
         }
 
@@ -2542,7 +2684,7 @@ namespace SistemaLogisticoWinForms
             {
                 using Font fuenteVacio = new("Segoe UI", 10F, FontStyle.Italic);
                 using Brush pincelTexto = new SolidBrush(EstilosUI.ColorTextoSecundario);
-                g.DrawString("Grafo vacío. Agregue nodos para visualizar la red logística.", fuenteVacio, pincelTexto, 20, 20);
+                g.DrawString("Grafo vacío. Agregue vértices para visualizar la red logística.", fuenteVacio, pincelTexto, 20, 20);
                 return;
             }
 
@@ -3267,7 +3409,7 @@ namespace SistemaLogisticoWinForms
             EstilosUI.EstilizarBoton(btnHash, EstilosUI.ColorAdvertencia);
             btnHash.Click += (_, _) => MostrarResultadosPruebas("TablaHashPaquetes", _suitePruebas.ProbarTablaHashDuplicadosEInexistentes());
 
-            Button btnDijkstra = new() { Text = "6. Dijkstra (Nodo Aislado / Inexistente)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+            Button btnDijkstra = new() { Text = "6. Dijkstra (Vértice Aislado / Inexistente)", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
             EstilosUI.EstilizarBoton(btnDijkstra, EstilosUI.ColorAdvertencia);
             btnDijkstra.Click += (_, _) => MostrarResultadosPruebas("GrafoLogistico y Dijkstra", _suitePruebas.ProbarGrafoYRutaInalcanzableOInexistente());
 

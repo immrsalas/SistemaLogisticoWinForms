@@ -83,6 +83,10 @@ namespace SistemaLogisticoWinForms.Services
                 throw new InvalidOperationException("No hay pedidos en la ColaPrioridad para despachar.");
 
             Vehiculo vehiculo = Flota[indiceVehiculo];
+            if (!vehiculo.Disponible)
+                throw new InvalidOperationException(
+                    $"El vehículo {vehiculo.IdVehiculo} ya cerró carga y salió a ruta; no admite nuevos pedidos.");
+
             Pedido siguiente = ColaDespacho.VerFrente();
 
             double cargaProyectada = vehiculo.CargaActualKg + siguiente.Paquete.PesoKg;
@@ -98,19 +102,16 @@ namespace SistemaLogisticoWinForms.Services
             EstadoPedido estadoAnterior = despachado.Paquete.Estado;
 
             vehiculo.Cargar(despachado.Paquete.PesoKg);
-            despachado.Paquete.CambiarEstado(EstadoPedido.EnRuta);
+            despachado.Paquete.CambiarEstado(EstadoPedido.Cargado);
             _pedidosPorVehiculo[indiceVehiculo].Agregar(despachado);
-
-            if (vehiculo.CargaActualKg >= vehiculo.CapacidadKg)
-                vehiculo.EstablecerDisponibilidad(false);
 
             RegistroAuditoria registro = new(
                 GenerarSiguienteIdOperacion(),
                 despachado.IdPedido,
                 despachado.Paquete.NumeroGuia,
                 estadoAnterior,
-                EstadoPedido.EnRuta,
-                $"Despacho a {vehiculo.IdVehiculo} (+{despachado.Paquete.PesoKg:F2} kg)",
+                EstadoPedido.Cargado,
+                $"Carga en patio a {vehiculo.IdVehiculo} (+{despachado.Paquete.PesoKg:F2} kg)",
                 vehiculo.IdVehiculo);
 
             PilaAuditoria.Push(registro);
@@ -161,33 +162,42 @@ namespace SistemaLogisticoWinForms.Services
 
             pedido.Paquete.RevertirEstado(ultima.EstadoAnterior);
 
-            if (!string.IsNullOrWhiteSpace(ultima.IdVehiculoAsignado) && ultima.EstadoNuevo == EstadoPedido.EnRuta)
+            if (!string.IsNullOrWhiteSpace(ultima.IdVehiculoAsignado))
             {
                 int indiceVehiculo = BuscarIndiceVehiculo(ultima.IdVehiculoAsignado);
-                if (indiceVehiculo >= 0)
+                if (ultima.EstadoNuevo == EstadoPedido.Cargado)
                 {
-                    Vehiculo vehiculo = Flota[indiceVehiculo];
-                    vehiculo.Descargar(pedido.Paquete.PesoKg);
-                    vehiculo.EstablecerDisponibilidad(true);
-
-                    ArregloDinamico<Pedido> asignados = _pedidosPorVehiculo[indiceVehiculo];
-                    for (int i = 0; i < asignados.Cantidad; i++)
+                    if (indiceVehiculo >= 0)
                     {
-                        if (string.Equals(asignados[i].IdPedido, pedido.IdPedido, StringComparison.OrdinalIgnoreCase))
+                        Vehiculo vehiculo = Flota[indiceVehiculo];
+                        if (vehiculo.CargaActualKg >= pedido.Paquete.PesoKg)
+                            vehiculo.Descargar(pedido.Paquete.PesoKg);
+                        vehiculo.EstablecerDisponibilidad(true);
+
+                        ArregloDinamico<Pedido> asignados = _pedidosPorVehiculo[indiceVehiculo];
+                        for (int i = 0; i < asignados.Cantidad; i++)
                         {
-                            asignados.EliminarEn(i);
-                            break;
+                            if (string.Equals(asignados[i].IdPedido, pedido.IdPedido, StringComparison.OrdinalIgnoreCase))
+                            {
+                                asignados.EliminarEn(i);
+                                break;
+                            }
+                        }
+                    }
+
+                    if (ultima.EstadoAnterior == EstadoPedido.EnAlmacen)
+                    {
+                        Pedido[] enCola = ColaDespacho.ObtenerElementosOrdenados();
+                        if (!ExistePedidoEnArreglo(enCola, pedido.IdPedido))
+                        {
+                            ColaDespacho.Encolar(pedido, ObtenerClavePrioridad(pedido.Paquete.Prioridad));
                         }
                     }
                 }
-
-                if (ultima.EstadoAnterior == EstadoPedido.EnAlmacen)
+                else if (ultima.EstadoNuevo == EstadoPedido.EnRuta && ultima.EstadoAnterior == EstadoPedido.Cargado)
                 {
-                    Pedido[] enCola = ColaDespacho.ObtenerElementosOrdenados();
-                    if (!ExistePedidoEnArreglo(enCola, pedido.IdPedido))
-                    {
-                        ColaDespacho.Encolar(pedido, ObtenerClavePrioridad(pedido.Paquete.Prioridad));
-                    }
+                    if (indiceVehiculo >= 0)
+                        Flota[indiceVehiculo].EstablecerDisponibilidad(true);
                 }
             }
 
@@ -199,6 +209,64 @@ namespace SistemaLogisticoWinForms.Services
         {
             int indice = BuscarIndiceVehiculo(idVehiculo);
             return indice >= 0 ? _pedidosPorVehiculo[indice].Cantidad : 0;
+        }
+
+        /// <inheritdoc />
+        public int CerrarCargaYSalirARuta(string idVehiculo)
+        {
+            if (string.IsNullOrWhiteSpace(idVehiculo))
+                throw new ArgumentException("Debe seleccionar un vehículo válido.", nameof(idVehiculo));
+
+            int indiceVehiculo = BuscarIndiceVehiculo(idVehiculo);
+            if (indiceVehiculo < 0)
+                throw new ArgumentException($"No se encontró el vehículo '{idVehiculo}' en la flota.", nameof(idVehiculo));
+
+            Vehiculo vehiculo = Flota[indiceVehiculo];
+            if (!vehiculo.Disponible)
+                throw new InvalidOperationException($"El vehículo {vehiculo.IdVehiculo} ya se encuentra en ruta.");
+
+            ArregloDinamico<Pedido> asignados = _pedidosPorVehiculo[indiceVehiculo];
+            if (asignados.Cantidad == 0)
+                throw new InvalidOperationException(
+                    $"El vehículo {vehiculo.IdVehiculo} no tiene pedidos cargados para salir a ruta.");
+
+            vehiculo.EstablecerDisponibilidad(false);
+            int enviados = 0;
+
+            for (int i = 0; i < asignados.Cantidad; i++)
+            {
+                Pedido p = asignados[i];
+                EstadoPedido estadoAnterior = p.Paquete.Estado;
+                if (estadoAnterior != EstadoPedido.EnRuta)
+                {
+                    p.Paquete.CambiarEstado(EstadoPedido.EnRuta);
+                    PilaAuditoria.Push(new RegistroAuditoria(
+                        GenerarSiguienteIdOperacion(),
+                        p.IdPedido,
+                        p.Paquete.NumeroGuia,
+                        estadoAnterior,
+                        EstadoPedido.EnRuta,
+                        $"Salida a ruta en {vehiculo.IdVehiculo}",
+                        vehiculo.IdVehiculo));
+                    enviados++;
+                }
+            }
+
+            return enviados;
+        }
+
+        /// <inheritdoc />
+        public void ReiniciarFlota()
+        {
+            for (int i = 0; i < Flota.Cantidad; i++)
+            {
+                Vehiculo v = Flota[i];
+                if (v.CargaActualKg > 0)
+                    v.Descargar(v.CargaActualKg);
+
+                v.EstablecerDisponibilidad(true);
+                _pedidosPorVehiculo[i].Limpiar();
+            }
         }
 
         private string GenerarSiguienteIdOperacion() => $"AUD-{_secuenciaAuditoria++:D4}";

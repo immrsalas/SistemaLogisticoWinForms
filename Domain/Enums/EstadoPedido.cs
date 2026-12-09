@@ -16,18 +16,23 @@ namespace SistemaLogisticoWinForms.Domain.Enums
         EnAlmacen = 1,
 
         /// <summary>
-        /// El pedido se encuentra asignado a un vehículo en tránsito.
+        /// El pedido fue asignado y cargado en un vehículo dentro del patio/andén.
         /// </summary>
-        EnRuta = 2,
+        Cargado = 2,
+
+        /// <summary>
+        /// El pedido se encuentra en tránsito a bordo de un vehículo que salió a ruta.
+        /// </summary>
+        EnRuta = 3,
 
         /// <summary>
         /// El pedido fue entregado satisfactoriamente al destinatario.
         /// </summary>
-        Entregado = 3,
+        Entregado = 4,
 
         /// <summary>
         /// El pedido fue cancelado antes de completarse la entrega.
         /// </summary>
-        Cancelado = 4
+        Cancelado = 5
     }
 }

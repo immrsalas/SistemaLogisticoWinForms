@@ -198,20 +198,37 @@ namespace SistemaLogisticoWinForms.Services
                     bool lanzoSobrepeso = CapturarExcepcion<InvalidOperationException>(() =>
                         _ = despacho.DespacharSiguienteAVehiculo("VEH-01"));
 
-                    // Despachar PED-T1 a VEH-02 (100 kg) y luego Undo
+                    // Despachar PED-T1 a VEH-02 (100 kg): queda Cargado en patio, luego Salir a Ruta y Undo
                     Pedido desp = despacho.DespacharSiguienteAVehiculo("VEH-02");
-                    bool enRuta = desp.Paquete.Estado == EstadoPedido.EnRuta && despacho.Flota[1].CargaActualKg == 30.0;
+                    bool cargadoEnPatio = desp.Paquete.Estado == EstadoPedido.Cargado &&
+                                          despacho.Flota[1].CargaActualKg == 30.0 &&
+                                          despacho.Flota[1].Disponible;
 
+                    int enRutaCount = despacho.CerrarCargaYSalirARuta("VEH-02");
+                    bool salioARuta = enRutaCount == 1 &&
+                                      desp.Paquete.Estado == EstadoPedido.EnRuta &&
+                                      !despacho.Flota[1].Disponible;
+
+                    // Undo 1: revierte salida a ruta -> Cargado en patio
+                    RegistroAuditoria undoRuta = despacho.RevertirUltimaAccion(almacen);
+                    bool undoRutaOk = undoRuta.IdPedido == "PED-T1" &&
+                                      desp.Paquete.Estado == EstadoPedido.Cargado &&
+                                      despacho.Flota[1].Disponible;
+
+                    // Undo 2: revierte carga -> EnAlmacen, 0 kg y reencolado
                     RegistroAuditoria revertido = despacho.RevertirUltimaAccion(almacen);
-                    bool undoOk = revertido.IdPedido == "PED-T1" &&
-                                  desp.Paquete.Estado == EstadoPedido.EnAlmacen &&
-                                  despacho.Flota[1].CargaActualKg == 0.0 &&
-                                  despacho.ColaDespacho.Cantidad == 2;
+                    bool undoCargaOk = revertido.IdPedido == "PED-T1" &&
+                                       desp.Paquete.Estado == EstadoPedido.EnAlmacen &&
+                                       despacho.Flota[1].CargaActualKg == 0.0 &&
+                                       despacho.ColaDespacho.Cantidad == 2;
 
-                    bool ok = lanzoSobrepeso && enRuta && undoOk;
+                    despacho.ReiniciarFlota();
+                    bool flotaLimpia = despacho.Flota[1].CargaActualKg == 0.0 && despacho.Flota[1].Disponible;
+
+                    bool ok = lanzoSobrepeso && cargadoEnPatio && salioARuta && undoRutaOk && undoCargaOk && flotaLimpia;
                     return (ok, ok
-                        ? "Sobrepeso rechazado conservando cola y Undo restauró estado, carga y cola."
-                        : "Fallo en validación de capacidad o reversión Undo.");
+                        ? "Sobrepeso rechazado, carga en patio, salida a ruta, doble Undo y reinicio de flota verificados."
+                        : "Fallo en validación de capacidad, salida a ruta o reversión Undo.");
                 })
             ];
         }
