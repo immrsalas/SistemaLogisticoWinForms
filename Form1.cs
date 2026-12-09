@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Windows.Forms;
 using SistemaLogisticoWinForms.Domain.Entities;
 using SistemaLogisticoWinForms.Domain.Enums;
@@ -46,7 +47,32 @@ namespace SistemaLogisticoWinForms
         private ProgressBar _pbArreglo = null!;
         private DataGridView _dgvArreglo = null!;
 
+        private static readonly string[] DescripcionesDemo =
+        [
+            "Documentación Urgente",
+            "Equipo Electrónico",
+            "Refacciones Industriales",
+            "Insumos Médicos Urgentes",
+            "Ropa y Calzado",
+            "Herramienta Mecánica",
+            "Libros y Material Escolar",
+            "Componentes de Cómputo",
+            "Muestra de Laboratorio Urgente",
+            "Accesorios Automotrices",
+            "Contrato Legal Urgente",
+            "Artículos para el Hogar",
+            "Material de Empaque y Embalaje",
+            "Medicamentos Refrigerados Urgentes"
+        ];
+
+        private static readonly decimal[] PesosDemoKg =
+        [
+            0.85M, 6.20M, 15.40M, 2.80M, 2.30M, 11.75M, 4.10M,
+            3.60M, 1.25M, 7.90M, 0.65M, 9.50M, 5.20M, 3.10M
+        ];
+
         private int _contadorDemo = 1;
+        private bool _actualizandoPrioridadAutomaticamente;
 
         // Controles de la pestaña 2: Despacho y Auditoría
         private ComboBox _cmbVehiculoDespacho = null!;
@@ -335,6 +361,7 @@ namespace SistemaLogisticoWinForms
             _txtCodigoPostal = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 3, 2, 3) };
             _txtNumeroGuia = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 3, 2, 3) };
             _txtDescripcionPaquete = new TextBox { Dock = DockStyle.Fill, Font = EstilosUI.FuenteNormal, Margin = new Padding(6, 3, 2, 3) };
+            _txtDescripcionPaquete.TextChanged += TxtDescripcionPaquete_TextChanged;
             _numPesoKg = new NumericUpDown
             {
                 Dock = DockStyle.Fill,
@@ -788,16 +815,46 @@ namespace SistemaLogisticoWinForms
             ActualizarVistaRecepcion();
         }
 
+        private void TxtDescripcionPaquete_TextChanged(object? sender, EventArgs e)
+        {
+            if (_actualizandoPrioridadAutomaticamente || _cmbPrioridad is null)
+                return;
+
+            string texto = _txtDescripcionPaquete.Text;
+            if (string.IsNullOrWhiteSpace(texto))
+                return;
+
+            bool contieneUrgente = CultureInfo.InvariantCulture.CompareInfo.IndexOf(
+                texto,
+                "urgente",
+                CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+
+            if (contieneUrgente && _cmbPrioridad.SelectedItem is TipoPrioridad.Estandar)
+            {
+                _actualizandoPrioridadAutomaticamente = true;
+                try
+                {
+                    _cmbPrioridad.SelectedItem = TipoPrioridad.Express;
+                }
+                finally
+                {
+                    _actualizandoPrioridadAutomaticamente = false;
+                }
+            }
+        }
+
         private void AutocompletarCamposDemo()
         {
+            int idx = (_contadorDemo - 1) % DescripcionesDemo.Length;
+
             _txtNombreCliente.Text = $"Cliente Demo {_contadorDemo}";
             _txtDireccionCliente.Text = $"Av. Logística #{100 + _contadorDemo}";
             _txtTelefonoCliente.Text = $"555-01{_contadorDemo:D2}";
             _txtCodigoPostal.Text = $"{44100 + (_contadorDemo % 90)}";
             _txtNumeroGuia.Text = _recepcionConcrete.GenerarSiguienteGuia();
-            _txtDescripcionPaquete.Text = _contadorDemo % 2 == 0 ? "Equipo Electrónico" : "Documentación Urgente";
-            _numPesoKg.Value = Math.Round((decimal)(1.25 + (_contadorDemo % 7) * 1.5), 2);
+            _numPesoKg.Value = PesosDemoKg[idx];
             _cmbPrioridad.SelectedItem = _contadorDemo % 2 == 0 ? TipoPrioridad.Express : TipoPrioridad.Estandar;
+            _txtDescripcionPaquete.Text = DescripcionesDemo[idx];
             _txtNodoOrigen.Text = "ALM-CENTRAL";
             _txtNodoDestino.Text = $"DOM-{_contadorDemo:D3}";
             _contadorDemo++;
